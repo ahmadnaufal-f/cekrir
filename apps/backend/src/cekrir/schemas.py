@@ -69,6 +69,14 @@ class DetectionResult(BaseModel):
     tracking: dict | None = None
 
 
+class PackageRead(ShipmentRead):
+    sender_name: str | None
+    product_names: list[str]
+
+
+VisibleShipment = PackageRead | ShipmentRead
+
+
 class NotificationRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
