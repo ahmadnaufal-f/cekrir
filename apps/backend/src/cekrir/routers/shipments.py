@@ -137,12 +137,16 @@ def get_shipment_photo(
     session: Session = Depends(get_session),
 ):
     shipment = session.get(Shipment, shipment_id)
-    if shipment is None or (
-        shipment.location_id is not None
-        and not can_access_location(session, shipment.location_id, user_id)
-    ) or (
-        shipment.photo_location_id is not None
-        and not can_access_location(session, shipment.photo_location_id, user_id)
+    if (
+        shipment is None
+        or (
+            shipment.location_id is not None
+            and not can_access_location(session, shipment.location_id, user_id)
+        )
+        or (
+            shipment.photo_location_id is not None
+            and not can_access_location(session, shipment.photo_location_id, user_id)
+        )
     ):
         raise HTTPException(status_code=404, detail="Shipment not found")
     if shipment.photo_status == "pending":

@@ -1,15 +1,15 @@
 """Save expected packages and their order details by location.
 
-Revision ID: 20261125_0013
-Revises: 20261122_0012
+Revision ID: 20261125_0014
+Revises: 20261123_0013
 """
 
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "20261125_0013"
-down_revision = "20261122_0012"
+revision = "20261125_0014"
+down_revision = "20261123_0013"
 branch_labels = None
 depends_on = None
 
