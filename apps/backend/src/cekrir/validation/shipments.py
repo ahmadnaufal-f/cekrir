@@ -1,4 +1,6 @@
-from pydantic import BaseModel, Field, field_validator
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 
 class CourierInput(BaseModel):
@@ -34,6 +36,16 @@ class CameraCourierInput(CourierInput):
     @classmethod
     def empty_courier_is_none(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value
+
+
+class ExpectedPackageInput(ResiInput):
+    courier: Literal["spx"]
+    sender_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = (
+        None
+    )
+    product_names: list[
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    ] = Field(default_factory=list, max_length=20)
 
 
 class CameraFrameInput(CameraCourierInput):
