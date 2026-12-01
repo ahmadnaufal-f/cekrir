@@ -1,4 +1,9 @@
 import { Capacitor } from '@capacitor/core'
+import {
+  androidSessionStorage,
+  type SessionStorage,
+  type StoredSession,
+} from './sessionStorage'
 import { cameraInventory, type CctvRecord } from '../../lib/cctv'
 import { ServiceError } from '../../services/contracts'
 import type { ScreenshotAnalysis } from '../../types/api'
@@ -69,8 +74,9 @@ export interface ClientOptions {
   fetch?: typeof fetch
   socket?: (url: string) => WebSocket
   now?: () => number
+  sessionStorage?: SessionStorage
 }
-export function createApiClient(options: ClientOptions = {}): ApiServices {
+export function createApiClient(options: ClientOptions = {}) {
   const base = (
     options.baseUrl ||
     import.meta.env.VITE_API_BASE_URL ||
@@ -84,11 +90,48 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
   let refreshExpiresAt = 0
   let generation = 0
   let refreshWork: Promise<User> | null = null
+  let storageWork = Promise.resolve()
+  const storage = options.sessionStorage
   const listeners = new Set<(user: User | null) => void>()
   const controllers = new Set<AbortController>()
   const cache = new Map<string, Shipment>()
   function notify() {
     for (const listener of listeners) listener(pair?.user || null)
+  }
+  function persist(session: StoredSession | null) {
+    if (!storage) return storageWork
+    storageWork = storageWork
+      .then(() => storage.write(session))
+      .catch(() => {
+        console.warn('Could not update the saved Cekrir session.')
+      })
+    return storageWork
+  }
+  async function restoreSession() {
+    if (!storage || pair || generation !== 0) return
+    let saved: StoredSession | null
+    try {
+      saved = await storage.read()
+    } catch {
+      return
+    }
+    if (!saved || pair || generation !== 0) return
+    if (
+      saved.base !== base ||
+      !saved.pair?.user?.id ||
+      !saved.pair.access_token ||
+      !saved.pair.refresh_token ||
+      !Number.isFinite(saved.expiresAt) ||
+      !Number.isFinite(saved.refreshExpiresAt) ||
+      now() >= saved.refreshExpiresAt
+    ) {
+      await persist(null)
+      return
+    }
+    pair = saved.pair
+    expiresAt = saved.expiresAt
+    refreshExpiresAt = saved.refreshExpiresAt
+    notify()
   }
   function clear() {
     generation++
@@ -97,15 +140,21 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
     cache.clear()
     for (const controller of controllers) controller.abort()
     controllers.clear()
+    const removal = persist(null)
     notify()
+    return removal
   }
-  function accept(value: TokenPair, version: number) {
+  async function accept(value: TokenPair, version: number) {
     if (version !== generation)
       throw new ServiceError('cancelled', 'Permintaan dibatalkan.')
     pair = value
     expiresAt = now() + value.expires_in * 1000
     refreshExpiresAt = now() + value.refresh_expires_in * 1000
+    const saved = persist({ base, pair, expiresAt, refreshExpiresAt })
     notify()
+    await saved
+    if (version !== generation)
+      throw new ServiceError('cancelled', 'Permintaan dibatalkan.')
     return value.user
   }
   async function raw<T>(
@@ -159,20 +208,20 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
   async function refresh(): Promise<User> {
     if (refreshWork) return refreshWork
     if (!pair || now() >= refreshExpiresAt) {
-      clear()
+      await clear()
       throw apiError(401, null)
     }
     const version = generation
     const token = pair.refresh_token
     const work = raw<TokenPair>('/auth/refresh', post({ refresh_token: token }))
       .then((value) => accept(value, version))
-      .catch((error) => {
+      .catch(async (error) => {
         if (
           version === generation &&
           error instanceof ServiceError &&
           error.status === 401
         )
-          clear()
+          await clear()
         throw error
       })
     refreshWork = work
@@ -213,7 +262,7 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
           retryError instanceof ServiceError &&
           retryError.status === 401
         )
-          clear()
+          await clear()
         throw retryError
       }
     }
@@ -517,7 +566,7 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
       },
     },
   }
-  return service
+  return { ...service, restoreSession }
 }
 
 function connectNotifications(
@@ -656,4 +705,7 @@ function connectNotifications(
 }
 
 // The active application and legacy shipment helper share the same session.
-export const liveApi = createApiClient()
+export const liveApi = createApiClient({
+  sessionStorage:
+    Capacitor.getPlatform() === 'android' ? androidSessionStorage : undefined,
+})

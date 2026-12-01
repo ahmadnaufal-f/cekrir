@@ -8,5 +8,6 @@ export async function createShipmentServices(): Promise<ApiServices> {
       simulateDetection: params.get('simulateDetection') === '1',
     })
   }
+  await liveApi.restoreSession()
   return liveApi
 }
