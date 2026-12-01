@@ -5,6 +5,8 @@ import { shellCopy as copy } from '../lib/shell-copy'
 import { ui } from '../lib/strings'
 import AppIcon, { type IconName } from './AppIcon.vue'
 
+defineProps<{ scrolling: boolean }>()
+
 interface NavigationLink {
   name: 'shipments' | 'devices' | 'members'
   label: string
@@ -25,6 +27,7 @@ const activeIndex = computed(() =>
   <nav
     id="main-navigation"
     class="api-nav"
+    :class="{ 'api-nav--scrolling': scrolling }"
     :aria-label="copy.navigation"
     :style="{ '--link-count': links.length, '--active-index': activeIndex }"
   >
@@ -62,6 +65,12 @@ const activeIndex = computed(() =>
   background: #fffefa;
   box-shadow: 0 8px 28px #233d3726;
   gap: var(--nav-gap);
+}
+
+/* Keep keyboard focus visible while allowing a pointer-focused tab to fade. */
+.api-nav--scrolling:is(:not(:focus-within), :has(:focus:not(:focus-visible))) {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .api-nav__indicator {
@@ -120,16 +129,12 @@ const activeIndex = computed(() =>
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .api-nav {
+    transition: opacity var(--motion-feedback) ease;
+  }
+
   .api-nav__indicator {
     transition: transform var(--motion-selection) var(--ease-move);
-  }
-
-  .api-nav svg {
-    transition: transform var(--motion-feedback) var(--ease-enter);
-  }
-
-  .api-nav a:active svg {
-    transform: scale(0.9);
   }
 }
 </style>

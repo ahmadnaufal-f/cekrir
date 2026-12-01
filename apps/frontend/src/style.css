@@ -708,6 +708,7 @@ footer span {
   --accent: #234e41;
   --focus-ring: #42654a;
   --motion-feedback: 140ms;
+  --press-transition: scale var(--motion-feedback) var(--ease-enter);
   --motion-menu-enter: 160ms;
   --motion-menu-exit: 120ms;
   --motion-dialog-enter: 220ms;
@@ -977,23 +978,23 @@ footer {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .button {
-    transition: background-color var(--motion-feedback) ease;
+  :where(button, a[href], summary) {
+    --press-scale: none;
+    scale: var(--press-scale);
+    transition: var(--press-transition);
   }
 
-  .api-shell .button--primary,
-  .api-shell .refresh-button {
-    transition:
-      background-color var(--motion-feedback) ease,
-      transform var(--motion-feedback) var(--ease-enter);
-  }
-
-  .api-shell
-    :is(.button--primary, .refresh-button):active:not(
+  :where(button, a[href], summary):is(:active, [data-pressed]):not(
       :disabled,
       [aria-disabled='true']
     ) {
-    transform: scale(0.96);
+    --press-scale: 0.97;
+  }
+
+  .button {
+    transition:
+      background-color var(--motion-feedback) ease,
+      var(--press-transition);
   }
 }
 

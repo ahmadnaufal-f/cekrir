@@ -286,15 +286,8 @@ onUnmounted(() => {
     transition:
       background-color var(--motion-feedback) ease,
       border-color var(--motion-feedback) ease,
-      box-shadow var(--motion-feedback) ease;
-  }
-
-  .account-avatar {
-    transition: transform var(--motion-feedback) var(--ease-enter);
-  }
-
-  .account-avatar:active {
-    transform: scale(0.96);
+      box-shadow var(--motion-feedback) ease,
+      var(--press-transition);
   }
 }
 </style>

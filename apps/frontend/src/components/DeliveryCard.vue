@@ -172,7 +172,8 @@ function openDelivery(event: MouseEvent) {
   .delivery-card {
     transition:
       background-color var(--motion-feedback) ease,
-      border-color var(--motion-feedback) ease;
+      border-color var(--motion-feedback) ease,
+      var(--press-transition);
   }
 
   .delivery-card__arrow {

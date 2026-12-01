@@ -311,7 +311,8 @@ const showRetry = computed(
   transition:
     background-color 160ms ease-out,
     border-color 160ms ease-out,
-    color 160ms ease-out;
+    color 160ms ease-out,
+    var(--press-transition);
 }
 
 .notification-settings__button:hover:not(:disabled),

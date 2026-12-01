@@ -424,15 +424,16 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .setup-step-carousel__dot span,
-  .setup-step-carousel__arrow {
+  .setup-step-carousel__dot span {
     transition:
       transform var(--motion-feedback) var(--ease-enter),
       background-color var(--motion-feedback) ease;
   }
 
-  .setup-step-carousel__arrow:active:not(:disabled) {
-    transform: scale(0.96);
+  .setup-step-carousel__arrow {
+    transition:
+      background-color var(--motion-feedback) ease,
+      var(--press-transition);
   }
 }
 

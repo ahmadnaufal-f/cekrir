@@ -44,11 +44,7 @@ withDefaults(defineProps<{ label?: string }>(), { label: ui.back })
   .back-button {
     transition:
       background-color var(--motion-feedback) ease,
-      transform var(--motion-feedback) var(--ease-enter);
-  }
-
-  .back-button:active {
-    transform: scale(0.96);
+      var(--press-transition);
   }
 }
 </style>
