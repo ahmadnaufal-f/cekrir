@@ -11,6 +11,8 @@ import AppNavigation from './components/AppNavigation.vue'
 import InstallationOfferDialog from './components/InstallationOfferDialog.vue'
 import ShipmentAlert from './components/ShipmentAlert.vue'
 import { createPushController } from './composables/usePush'
+import { useScrollImmersion } from './composables/useScrollImmersion'
+import { useTouchPress } from './composables/useTouchPress'
 import { createDevicePushBridge } from './lib/push'
 import {
   canSendDeviceNotification,
@@ -25,6 +27,12 @@ import type { DeviceCategory } from './types/device-ui'
 const { services } = defineProps<{ services: ApiServices }>()
 const router = useRouter()
 const route = useRoute()
+const shell = ref<HTMLElement | null>(null)
+useTouchPress(shell)
+const { canScrollUp, canScrollDown, scrolling } = useScrollImmersion(
+  shell,
+  () => route.fullPath,
+)
 const user = shallowRef<User | null>(services.user())
 const accountName = computed(() => user.value?.full_name?.trim())
 const isAdmin = computed(() => user.value?.role === 'admin')
@@ -371,6 +379,7 @@ onUnmounted(() => {
 </script>
 <template>
   <div
+    ref="shell"
     class="app-shell api-shell"
     :class="{ 'api-shell--auth': !user, 'api-shell--with-nav': showNavigation }"
   >
@@ -418,7 +427,17 @@ onUnmounted(() => {
         </component>
       </RouterView>
     </main>
-    <AppNavigation v-if="showNavigation" />
+    <div
+      v-if="canScrollUp"
+      class="scroll-edge scroll-edge--top"
+      aria-hidden="true"
+    />
+    <div
+      v-if="canScrollDown"
+      class="scroll-edge scroll-edge--bottom"
+      aria-hidden="true"
+    />
+    <AppNavigation v-if="showNavigation" :scrolling="scrolling" />
     <InstallationOfferDialog
       v-if="installationOfferKey && services.devices"
       :devices="services.devices"
@@ -426,3 +445,24 @@ onUnmounted(() => {
     />
   </div>
 </template>
+
+<style scoped>
+.scroll-edge {
+  position: fixed;
+  z-index: 10;
+  inset-inline: 0;
+  pointer-events: none;
+}
+
+.scroll-edge--top {
+  inset-block-start: 0;
+  block-size: calc(14px + env(safe-area-inset-top, 0px));
+  background: linear-gradient(to bottom, rgb(0 0 0 / 22%), transparent);
+}
+
+.scroll-edge--bottom {
+  inset-block-end: 0;
+  block-size: calc(14px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(to top, rgb(0 0 0 / 22%), transparent);
+}
+</style>

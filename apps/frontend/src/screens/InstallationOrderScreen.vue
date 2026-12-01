@@ -676,7 +676,8 @@ function fieldError(name: keyof typeof address) {
   text-decoration: none;
   transition:
     background-color 160ms ease-out,
-    border-color 160ms ease-out;
+    border-color 160ms ease-out,
+    var(--press-transition);
 }
 
 .installation-order__button:hover:not(:disabled) {

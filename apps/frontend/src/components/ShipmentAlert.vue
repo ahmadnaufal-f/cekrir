@@ -24,7 +24,7 @@ const router = useRouter()
         "
         @click.prevent="emit('open', notification.shipment_id)"
       >
-        Lihat paket
+        <span>Lihat paket</span>
       </a>
       <button
         type="button"
@@ -70,6 +70,18 @@ const router = useRouter()
   position: absolute;
   inset: 0;
   content: '';
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Scale the label so the link's stretched hit area still covers the alert. */
+  .shipment-alert__link {
+    scale: none;
+  }
+
+  .shipment-alert__link span {
+    scale: var(--press-scale);
+    transition: var(--press-transition);
+  }
 }
 
 .shipment-alert__dismiss {
