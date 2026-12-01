@@ -1,0 +1,29 @@
+import { App } from '@capacitor/app'
+import { Capacitor } from '@capacitor/core'
+import type { Router } from 'vue-router'
+
+export async function registerAndroidBackButton(router: Router) {
+  if (Capacitor.getPlatform() !== 'android') return
+
+  await App.addListener('backButton', () => {
+    const dialog = document.querySelector('dialog.app-dialog[open]')
+    if (dialog) {
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+      return
+    }
+
+    if (typeof router.options.history.state.back === 'string') {
+      router.back()
+      return
+    }
+
+    const route = router.currentRoute.value
+    if (route.meta.guide) {
+      void router.replace({ name: 'devices' })
+    } else if (route.name === 'shipment-detail' || route.name === 'settings') {
+      void router.replace({ name: 'shipments' })
+    } else {
+      void App.minimizeApp()
+    }
+  })
+}
