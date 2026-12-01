@@ -9,6 +9,7 @@ import {
 } from './contracts'
 import { createApiMock } from './mock'
 import { createShipmentServices } from './index'
+import { hasNoInstalledDevices } from '../../lib/device-setup-state'
 const user: User = {
   id: 'user-1',
   email: 'test@example.test',
@@ -35,6 +36,83 @@ afterEach(() => {
 })
 
 describe('API session transport', () => {
+  it('uses location-scoped installation quotes and rejects unsafe checkout URLs', async () => {
+    const address = {
+      recipient_name: 'Penerima Demo',
+      phone: '+6281234567890',
+      street_address: 'Jalan Contoh 10',
+      city: 'Bandung',
+      province: 'Jawa Barat',
+      postal_code: '40123',
+    }
+    const price = { amount: 250000, currency: 'IDR' }
+    const order = { ...price, id: 'order-1', status: 'pending' }
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(json({ ...tokens(), location_id: 'location-1' }))
+      .mockResolvedValueOnce(json(null))
+      .mockResolvedValueOnce(
+        json({ ...price, id: 'quote-1', expires_at: '2099-01-01T00:00:00Z' }),
+      )
+      .mockResolvedValueOnce(
+        json({ ...order, checkout_url: 'https://pay.example/checkout' }),
+      )
+      .mockResolvedValueOnce(
+        json({ ...order, checkout_url: 'http://pay.example/checkout' }),
+      )
+    expect(
+      createApiClient({ installationCheckoutEnabled: false }).installation,
+    ).toBeUndefined()
+    const client = createApiClient({ fetch, installationCheckoutEnabled: true })
+    await client.auth.login(credentials)
+    const signal = new AbortController().signal
+    const installation = client.installation!
+    await expect(installation.current(signal)).resolves.toBeNull()
+    await expect(installation.quote(address, signal)).resolves.toMatchObject({
+      id: 'quote-1',
+      ...price,
+    })
+    expect(fetch.mock.calls[2]?.[0]).toBe(
+      '/api/v1/locations/location-1/installation/quotes',
+    )
+    expect(JSON.parse(fetch.mock.calls[2]?.[1].body)).toEqual({ address })
+
+    await expect(
+      installation.createOrder('quote-1', 'retry-key', signal),
+    ).resolves.toMatchObject(order)
+    const [url, request] = fetch.mock.calls[3]!
+    expect(url).toBe('/api/v1/locations/location-1/installation/orders')
+    expect(request.headers.get('Authorization')).toBe('Bearer access')
+    expect(request.headers.get('Idempotency-Key')).toBe('retry-key')
+    expect(JSON.parse(request.body)).toEqual({ quote_id: 'quote-1' })
+    await expect(
+      installation.getOrder('order-1', signal),
+    ).rejects.toMatchObject({ code: 'invalid_installation_response' })
+  })
+
+  it('distinguishes a provisioned ESP32 from connected hardware for installation eligibility', async () => {
+    const provisioned = {
+      id: 'location-1',
+      esp_device_id: 'esp-1',
+      onboarding_complete: false,
+    }
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(json({ ...tokens(), location_id: 'location-1' }))
+      .mockResolvedValueOnce(json([provisioned]))
+      .mockResolvedValueOnce(json([]))
+      .mockResolvedValueOnce(
+        json([{ ...provisioned, onboarding_complete: true }]),
+      )
+      .mockResolvedValueOnce(json([]))
+    const client = createApiClient({ fetch })
+    await client.auth.login(credentials)
+    const inventory = await client.devices!.inventory()
+    expect(inventory.esp32?.id).toBe('esp-1')
+    expect(hasNoInstalledDevices(inventory)).toBe(true)
+    expect(hasNoInstalledDevices(await client.devices!.inventory())).toBe(false)
+  })
+
   it('links and selects a delivery camera at the signed-in location', async () => {
     const location = { id: 'location-1', esp_device_id: 'esp-1' }
     const camera = {

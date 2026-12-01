@@ -13,6 +13,7 @@ import UserRoles from './features/UserRoles.vue'
 import AccountSettings from './screens/AccountSettings.vue'
 import DevicesScreen from './screens/DevicesScreen.vue'
 import DeviceSetupScreen from './screens/DeviceSetupScreen.vue'
+import InstallationOrderScreen from './screens/InstallationOrderScreen.vue'
 import type { DeviceCategory } from './types/device-ui'
 
 declare module 'vue-router' {
@@ -34,6 +35,12 @@ const routes: RouteRecordRaw[] = [
     path: '/devices',
     name: 'devices',
     component: DevicesScreen,
+    meta: { requiresAdmin: true },
+  },
+  {
+    path: '/devices/installation',
+    name: 'installation-order',
+    component: InstallationOrderScreen,
     meta: { requiresAdmin: true },
   },
   {
@@ -84,6 +91,7 @@ function canResume(
 ) {
   return (
     route.meta.guide !== undefined ||
+    route.name === 'installation-order' ||
     (route.name === 'shipment-detail' && hasValidShipmentId(route.path))
   )
 }

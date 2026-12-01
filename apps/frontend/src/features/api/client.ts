@@ -8,6 +8,11 @@ import { cameraInventory, type CctvRecord } from '../../lib/cctv'
 import { ServiceError } from '../../services/contracts'
 import type { ScreenshotAnalysis } from '../../types/api'
 import type { CameraInput, DeviceInventory } from '../../types/app'
+import {
+  parseInstallationOrder,
+  parseInstallationQuote,
+} from '../installation/contracts'
+import type { InstallationService } from '../installation/contracts'
 import type {
   ApiServices,
   TokenPair,
@@ -75,6 +80,7 @@ export interface ClientOptions {
   socket?: (url: string) => WebSocket
   now?: () => number
   sessionStorage?: SessionStorage
+  installationCheckoutEnabled?: boolean
 }
 export function createApiClient(options: ClientOptions = {}) {
   const base = (
@@ -288,10 +294,13 @@ export function createApiClient(options: ClientOptions = {}) {
   }
   async function inventory(): Promise<DeviceInventory> {
     const id = locationId()
-    const locations =
-      await authorized<Array<{ id: string; esp_device_id: string | null }>>(
-        '/locations',
-      )
+    const locations = await authorized<
+      Array<{
+        id: string
+        esp_device_id: string | null
+        onboarding_complete?: boolean
+      }>
+    >('/locations')
     const location = locations.find((item) => item.id === id)
     if (!location)
       throw new ServiceError(
@@ -306,8 +315,45 @@ export function createApiClient(options: ClientOptions = {}) {
       esp32: location.esp_device_id
         ? { id: location.esp_device_id, name: 'ESP32' }
         : null,
+      esp32Installed: location.onboarding_complete,
       ...cameraInventory(cameras),
     }
+  }
+
+  const installationPath = () =>
+    `/locations/${encodeURIComponent(locationId())}/installation`
+  const installation: InstallationService = {
+    async quote(address, signal) {
+      return parseInstallationQuote(
+        await authorized(`${installationPath()}/quotes`, {
+          ...post({ address }),
+          signal,
+        }),
+      )
+    },
+    async current(signal) {
+      const result = await authorized(`${installationPath()}/orders/current`, {
+        signal,
+      })
+      return result === null ? null : parseInstallationOrder(result)
+    },
+    async createOrder(quoteId, key, signal) {
+      return parseInstallationOrder(
+        await authorized(`${installationPath()}/orders`, {
+          ...post({ quote_id: quoteId }),
+          headers: { 'Idempotency-Key': key },
+          signal,
+        }),
+      )
+    },
+    async getOrder(id, signal) {
+      return parseInstallationOrder(
+        await authorized(
+          `${installationPath()}/orders/${encodeURIComponent(id)}`,
+          { signal },
+        ),
+      )
+    },
   }
   const installations = new Map<string, string>()
   const unavailable = async (): Promise<never> => {
@@ -321,6 +367,11 @@ export function createApiClient(options: ClientOptions = {}) {
     mode: 'live',
     user: () => pair?.user || null,
     locationId: () => pair?.location_id || null,
+    installation:
+      (options.installationCheckoutEnabled ??
+      import.meta.env.VITE_INSTALLATION_CHECKOUT_ENABLED === 'true')
+        ? installation
+        : undefined,
     devices: {
       inventory,
       async registerEsp32() {
