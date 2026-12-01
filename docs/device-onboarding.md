@@ -8,7 +8,7 @@ docker compose --env-file .env up --build -d --force-recreate
 
 ## ESP32
 
-1. Configure the frontend's `VITE_API_BASE_URL` as `https://api.cekrir.bakuretsumagic.my.id/api/v1` before building the Android app, then log in as an admin. The response includes `location_id` and `esp_device_id`. The first login creates any missing default location or ESP identifier; later logins reuse them. The live frontend keeps the session in memory, refreshes access tokens while the session is active, and requires another login after a reload.
+1. Configure the frontend's `VITE_API_BASE_URL` as `https://api.cekrir.bakuretsumagic.my.id/api/v1` before building the Android app, then log in as an admin. The response includes `location_id` and `esp_device_id`. The first login creates any missing default location or ESP identifier; later logins reuse them. The Android app restores the encrypted session across launches and refreshes access tokens as needed until sign-out or refresh-token expiration.
 2. In the frontend device screen, issue an ESP key. Alternatively, call `POST /api/v1/locations/{location_id}/esp/credentials` with the admin's bearer token. The response contains the device ID and its key. The key is shown only once. Issuing another key invalidates the previous one.
 3. Enter the 2.4 GHz Wi-Fi name and password, API URL, courier, and the PEM root certificate for the API's HTTPS certificate in the frontend generator. The Wi-Fi details and key are used locally to generate `config.h`; keep that file private. Put it at `apps/esp32/include/config.h` on the computer building the firmware.
 4. From `apps/esp32`, build and upload using PlatformIO. Replace `COM10` with the board's port:

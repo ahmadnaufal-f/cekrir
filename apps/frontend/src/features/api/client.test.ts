@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApiClient, apiError } from './client'
+import type { StoredSession } from './sessionStorage'
 import {
   validateRegistration,
   validateShipment,
@@ -241,6 +242,76 @@ describe('API session transport', () => {
     await client.auth.login(credentials)
     expect(createApiClient().user()).toBeNull()
   })
+  it('restores across launches, renews expired access, and forgets the session at logout', async () => {
+    let saved: StoredSession | null = null
+    const sessionStorage = {
+      read: async () => saved,
+      async write(session: StoredSession | null) {
+        saved = session
+      },
+    }
+    let time = 0
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(json(tokens()))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(
+        json({ ...tokens('renewed'), refresh_token: 'next' }),
+      )
+      .mockResolvedValueOnce(json([]))
+    const launch = () =>
+      createApiClient({ fetch, now: () => time, sessionStorage })
+    await launch().auth.login(credentials)
+
+    time = 901000
+    const reopened = launch()
+    await reopened.restoreSession()
+    expect(reopened.user()).toEqual(user)
+    await expect(reopened.shipments.list()).rejects.toMatchObject({
+      code: 'connection',
+    })
+    expect(reopened.user()).toEqual(user)
+    await reopened.shipments.list()
+    expect(fetch.mock.calls[2][1].body).toBe(
+      JSON.stringify({ refresh_token: 'refresh' }),
+    )
+    expect(fetch.mock.calls[3][1].headers.get('Authorization')).toBe(
+      'Bearer renewed',
+    )
+    expect(await sessionStorage.read()).toMatchObject({
+      pair: { refresh_token: 'next' },
+    })
+
+    reopened.auth.logout()
+    await vi.waitFor(() => expect(saved).toBeNull())
+    const signedOut = launch()
+    await signedOut.restoreSession()
+    expect(signedOut.user()).toBeNull()
+  })
+
+  it('discards a saved session after its original refresh deadline', async () => {
+    const sessionStorage = {
+      read: async () => ({
+        base: 'https://example.test/api/v1',
+        pair: tokens(),
+        expiresAt: 900000,
+        refreshExpiresAt: 604800000,
+      }),
+      write: vi.fn().mockResolvedValue(undefined),
+    }
+    const fetch = vi.fn()
+    const client = createApiClient({
+      baseUrl: 'https://example.test/api/v1',
+      now: () => 604800000,
+      fetch,
+      sessionStorage,
+    })
+    await client.restoreSession()
+    expect(client.user()).toBeNull()
+    expect(sessionStorage.write).toHaveBeenCalledWith(null)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('refreshes identity after a self-demotion', async () => {
     const member = { ...user, role: 'member' as const }
     const fetch = vi
