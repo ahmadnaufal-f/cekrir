@@ -26,7 +26,7 @@ export function useTouchPress(shell: Readonly<Ref<HTMLElement | null>>) {
     )
       return
 
-    const target = event.target.closest('button, a[href], summary')
+    const target = event.target.closest('button, a[href], select, summary')
     if (
       !target ||
       !shell.value?.contains(target) ||

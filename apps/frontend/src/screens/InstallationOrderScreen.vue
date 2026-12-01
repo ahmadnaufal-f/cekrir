@@ -1,0 +1,893 @@
+<script setup lang="ts">
+import { Capacitor } from '@capacitor/core'
+import { computed, nextTick, useTemplateRef, watch } from 'vue'
+import { useInstallationOrder } from '../composables/useInstallationOrder'
+import type { InstallationService } from '../features/installation/contracts'
+import engineerIllustration from '../assets/installation-engineer.webp'
+import AppIcon from '../components/AppIcon.vue'
+
+const props = defineProps<{
+  service?: InstallationService
+  mode: 'live' | 'mock'
+}>()
+
+const emit = defineEmits<{ back: [] }>()
+
+const {
+  address,
+  fieldErrors,
+  quote,
+  order,
+  operation,
+  error,
+  restoreFailed,
+  checkAddress,
+  createOrder,
+  refreshOrder,
+  startOver,
+  editAddress,
+  simulatePayment,
+} = useInstallationOrder(props.service, props.mode)
+
+const busy = computed(() => operation.value !== null)
+const rupiah = new Intl.NumberFormat('id-ID', {
+  style: 'currency',
+  currency: 'IDR',
+  maximumFractionDigits: 0,
+})
+const checkoutTarget = Capacitor.isNativePlatform() ? undefined : '_blank'
+const form = useTemplateRef<HTMLFormElement>('addressForm')
+const stepHeading = useTemplateRef<HTMLElement>('stepHeading')
+
+watch(
+  () => order.value?.id ?? quote.value?.id ?? null,
+  () => {
+    stepHeading.value?.focus()
+  },
+  { flush: 'post' },
+)
+
+async function submitAddress() {
+  await checkAddress()
+  await nextTick()
+  form.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+}
+const orderStatusLabel = computed(() => {
+  switch (order.value?.status) {
+    case 'paid':
+      return props.mode === 'mock' ? 'Simulasi berhasil' : 'Pembayaran berhasil'
+    case 'failed':
+      return 'Pembayaran gagal'
+    case 'expired':
+      return 'Pesanan kedaluwarsa'
+    default:
+      return 'Menunggu pembayaran'
+  }
+})
+const quoteExpiry = computed(() => {
+  if (!quote.value) return ''
+  const date = new Date(quote.value.expires_at)
+  return Number.isNaN(date.getTime())
+    ? ''
+    : new Intl.DateTimeFormat('id-ID', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }).format(date)
+})
+
+function fieldError(name: keyof typeof address) {
+  return fieldErrors.value[name]
+}
+</script>
+
+<template>
+  <section
+    class="installation-order"
+    aria-labelledby="installation-order-title"
+  >
+    <button
+      class="installation-order__back"
+      type="button"
+      @click="emit('back')"
+    >
+      <AppIcon name="back" />
+      Kembali
+    </button>
+
+    <div class="installation-order__layout">
+      <header class="installation-order__intro">
+        <h1 id="installation-order-title">Pesan jasa pemasangan</h1>
+        <p>Pemasangan ESP32 dan kamera CCTV di rumah Anda.</p>
+        <p v-if="mode === 'mock'" class="installation-order__demo">
+          Mode demo · Pembayaran disimulasikan.
+        </p>
+      </header>
+
+      <aside class="installation-order__aside">
+        <img
+          :src="engineerIllustration"
+          alt="Teknisi siap memasang perangkat dengan kotak perkakas"
+        />
+      </aside>
+
+      <section class="installation-order__main">
+        <div
+          v-if="!props.service"
+          class="installation-order__notice"
+          role="status"
+        >
+          <h2>Layanan instalasi belum tersedia</h2>
+          <p>
+            Silakan kembali lagi nanti atau hubungi tim Cekrir untuk bantuan.
+          </p>
+        </div>
+
+        <section
+          v-else-if="operation === 'restore' && !order"
+          class="installation-order__notice"
+          aria-live="polite"
+        >
+          <div class="installation-order__loading" aria-hidden="true"></div>
+          <h2>Memeriksa pesanan Anda</h2>
+          <p>Kami memastikan tidak ada pembayaran yang perlu dilanjutkan.</p>
+        </section>
+
+        <section
+          v-else-if="restoreFailed && !order"
+          class="installation-order__notice installation-order__notice--error"
+          role="alert"
+        >
+          <h2>Pesanan belum dapat diperiksa</h2>
+          <p>{{ error || 'Periksa koneksi Anda, lalu coba lagi.' }}</p>
+          <button
+            class="installation-order__button"
+            type="button"
+            :disabled="busy"
+            @click="refreshOrder"
+          >
+            {{ busy ? 'Memeriksa…' : 'Coba periksa lagi' }}
+          </button>
+        </section>
+
+        <template v-else-if="order">
+          <section
+            class="installation-order__order"
+            aria-labelledby="order-summary-title"
+          >
+            <div
+              class="installation-order__status"
+              :class="`installation-order__status--${order.status}`"
+              role="status"
+              aria-live="polite"
+            >
+              <span
+                class="installation-order__status-dot"
+                aria-hidden="true"
+              ></span>
+              {{ orderStatusLabel }}
+            </div>
+            <h2 id="order-summary-title" ref="stepHeading" tabindex="-1">
+              {{
+                order.status === 'paid' && mode === 'live'
+                  ? 'Terima kasih atas pesanan Anda'
+                  : 'Pesanan pemasangan Anda'
+              }}
+            </h2>
+            <dl class="installation-order__details">
+              <div>
+                <dt>Nomor pesanan</dt>
+                <dd>{{ order.id }}</dd>
+              </div>
+              <div>
+                <dt>Total pembayaran</dt>
+                <dd class="installation-order__amount">
+                  {{ rupiah.format(order.amount) }}
+                </dd>
+              </div>
+            </dl>
+            <p
+              v-if="order.status === 'paid'"
+              class="installation-order__order-copy"
+            >
+              {{
+                mode === 'mock'
+                  ? 'Simulasi selesai. Tidak ada uang yang ditagihkan.'
+                  : 'Pembayaran telah diterima. Tim kami akan menghubungi Anda untuk mengatur waktu pemasangan.'
+              }}
+            </p>
+            <template v-else-if="order.status === 'pending'">
+              <p
+                v-if="order.checkout_url"
+                class="installation-order__order-copy"
+              >
+                Buka halaman penyedia pembayaran untuk mengonfirmasi pesanan.
+              </p>
+              <a
+                v-if="order.checkout_url"
+                class="installation-order__button installation-order__button--link"
+                :href="order.checkout_url"
+                :target="checkoutTarget"
+                rel="noopener noreferrer"
+              >
+                Lanjutkan ke pembayaran
+                <AppIcon name="external" />
+              </a>
+              <button
+                v-if="mode === 'mock' && !order.checkout_url"
+                class="installation-order__button"
+                type="button"
+                :disabled="busy"
+                @click="simulatePayment"
+              >
+                {{ busy ? 'Memproses…' : 'Simulasikan pembayaran' }}
+              </button>
+              <button
+                class="installation-order__button installation-order__button--secondary"
+                type="button"
+                :disabled="busy"
+                @click="refreshOrder"
+              >
+                {{ busy ? 'Memeriksa…' : 'Periksa status pembayaran' }}
+              </button>
+            </template>
+            <template v-else>
+              <p class="installation-order__order-copy">
+                Anda dapat memperbarui alamat dan meminta penawaran baru untuk
+                melanjutkan.
+              </p>
+              <button
+                class="installation-order__button"
+                type="button"
+                @click="startOver"
+              >
+                Buat pesanan baru
+              </button>
+            </template>
+            <p v-if="error" class="installation-order__error" role="alert">
+              {{ error }}
+            </p>
+          </section>
+        </template>
+
+        <template v-else>
+          <form
+            v-if="!quote"
+            class="installation-order__form"
+            novalidate
+            ref="addressForm"
+            @submit.prevent="submitAddress"
+          >
+            <div class="installation-order__form-heading">
+              <h2>Alamat pemasangan</h2>
+              <p>Pastikan alamat dan nomor telepon dapat dihubungi.</p>
+            </div>
+            <fieldset
+              class="installation-order__fields"
+              :disabled="busy"
+              aria-label="Alamat pemasangan"
+            >
+              <label class="installation-order__field">
+                <span>Nama penerima</span>
+                <input
+                  v-model="address.recipient_name"
+                  autocomplete="name"
+                  maxlength="100"
+                  required
+                  :aria-invalid="!!fieldError('recipient_name')"
+                  :aria-describedby="
+                    fieldError('recipient_name')
+                      ? 'recipient-name-error'
+                      : undefined
+                  "
+                  placeholder="Nama lengkap"
+                />
+                <small
+                  v-if="fieldError('recipient_name')"
+                  id="recipient-name-error"
+                  class="installation-order__field-error"
+                  >{{ fieldError('recipient_name') }}</small
+                >
+              </label>
+              <label class="installation-order__field">
+                <span>Nomor telepon</span>
+                <input
+                  v-model="address.phone"
+                  type="tel"
+                  inputmode="tel"
+                  autocomplete="tel"
+                  maxlength="31"
+                  required
+                  :aria-invalid="!!fieldError('phone')"
+                  :aria-describedby="
+                    fieldError('phone') ? 'phone-error' : undefined
+                  "
+                  placeholder="Contoh: 0812 3456 7890"
+                />
+                <small
+                  v-if="fieldError('phone')"
+                  id="phone-error"
+                  class="installation-order__field-error"
+                  >{{ fieldError('phone') }}</small
+                >
+              </label>
+              <label
+                class="installation-order__field installation-order__field--wide"
+              >
+                <span>Alamat jalan</span>
+                <textarea
+                  v-model="address.street_address"
+                  autocomplete="street-address"
+                  required
+                  rows="3"
+                  maxlength="300"
+                  :aria-invalid="!!fieldError('street_address')"
+                  :aria-describedby="
+                    fieldError('street_address') ? 'street-error' : undefined
+                  "
+                  placeholder="Nama jalan, nomor rumah, RT/RW, kelurahan"
+                ></textarea>
+                <small
+                  v-if="fieldError('street_address')"
+                  id="street-error"
+                  class="installation-order__field-error"
+                  >{{ fieldError('street_address') }}</small
+                >
+              </label>
+              <label class="installation-order__field">
+                <span>Kota atau kabupaten</span>
+                <input
+                  v-model="address.city"
+                  autocomplete="address-level2"
+                  maxlength="100"
+                  required
+                  :aria-invalid="!!fieldError('city')"
+                  :aria-describedby="
+                    fieldError('city') ? 'city-error' : undefined
+                  "
+                  placeholder="Nama kota"
+                />
+                <small
+                  v-if="fieldError('city')"
+                  id="city-error"
+                  class="installation-order__field-error"
+                  >{{ fieldError('city') }}</small
+                >
+              </label>
+              <label class="installation-order__field">
+                <span>Provinsi</span>
+                <input
+                  v-model="address.province"
+                  autocomplete="address-level1"
+                  maxlength="100"
+                  required
+                  :aria-invalid="!!fieldError('province')"
+                  :aria-describedby="
+                    fieldError('province') ? 'province-error' : undefined
+                  "
+                  placeholder="Nama provinsi"
+                />
+                <small
+                  v-if="fieldError('province')"
+                  id="province-error"
+                  class="installation-order__field-error"
+                  >{{ fieldError('province') }}</small
+                >
+              </label>
+              <label class="installation-order__field">
+                <span>Kode pos</span>
+                <input
+                  v-model="address.postal_code"
+                  inputmode="numeric"
+                  autocomplete="postal-code"
+                  maxlength="5"
+                  required
+                  :aria-invalid="!!fieldError('postal_code')"
+                  :aria-describedby="
+                    fieldError('postal_code') ? 'postal-error' : undefined
+                  "
+                  placeholder="Contoh: 12345"
+                />
+                <small
+                  v-if="fieldError('postal_code')"
+                  id="postal-error"
+                  class="installation-order__field-error"
+                  >{{ fieldError('postal_code') }}</small
+                >
+              </label>
+            </fieldset>
+            <p v-if="error" class="installation-order__error" role="alert">
+              {{ error }}
+            </p>
+            <button
+              class="installation-order__button"
+              type="submit"
+              :disabled="busy"
+            >
+              {{
+                operation === 'quote'
+                  ? 'Memeriksa biaya…'
+                  : 'Lihat biaya pemasangan'
+              }}
+              <AppIcon v-if="operation !== 'quote'" name="next" />
+            </button>
+            <p class="installation-order__privacy">
+              Alamat digunakan untuk menghitung biaya dan mengatur kunjungan
+              teknisi.
+            </p>
+          </form>
+
+          <section
+            v-else
+            class="installation-order__quote"
+            aria-labelledby="quote-title"
+          >
+            <div class="installation-order__form-heading">
+              <h2 id="quote-title" ref="stepHeading" tabindex="-1">
+                Tinjau biaya pemasangan
+              </h2>
+            </div>
+            <dl class="installation-order__details">
+              <div>
+                <dt>Alamat pemasangan</dt>
+                <dd>
+                  <strong>{{ address.recipient_name }}</strong><br />
+                  {{ address.street_address }}<br />
+                  {{ address.city }}, {{ address.province }}
+                  {{ address.postal_code }}
+                </dd>
+              </div>
+              <div>
+                <dt>Nomor telepon</dt>
+                <dd>{{ address.phone }}</dd>
+              </div>
+              <div>
+                <dt>Total biaya</dt>
+                <dd class="installation-order__amount">
+                  {{ rupiah.format(quote.amount) }}
+                </dd>
+              </div>
+            </dl>
+            <p v-if="quoteExpiry" class="installation-order__expiry">
+              Penawaran berlaku hingga {{ quoteExpiry }}.
+            </p>
+            <button
+              class="installation-order__button"
+              type="button"
+              :disabled="busy"
+              @click="createOrder"
+            >
+              {{
+                operation === 'checkout'
+                  ? 'Menyiapkan pembayaran…'
+                  : 'Buat pesanan & lanjutkan'
+              }}
+              <AppIcon v-if="operation !== 'checkout'" name="next" />
+            </button>
+            <button
+              class="installation-order__text-button"
+              type="button"
+              :disabled="busy"
+              @click="editAddress"
+            >
+              Ubah alamat
+            </button>
+            <p v-if="error" class="installation-order__error" role="alert">
+              {{ error }}
+            </p>
+          </section>
+        </template>
+      </section>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.installation-order {
+  --order-ink: #233d37;
+  --order-muted: #53675a;
+  --order-line: #d5decf;
+  --order-paper: #fffefa;
+  --order-accent: #234e41;
+  width: min(100%, 1060px);
+  margin-inline: auto;
+  padding: 24px 0 64px;
+  color: var(--order-ink);
+}
+
+.installation-order__back {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--order-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.installation-order__back:hover,
+.installation-order__text-button:hover {
+  color: var(--order-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.installation-order__layout {
+  display: grid;
+  grid-template:
+    'intro illustration' auto
+    'main illustration' 1fr / minmax(0, 1.25fr) minmax(260px, 0.75fr);
+  align-items: start;
+  gap: 24px clamp(28px, 5vw, 64px);
+}
+
+.installation-order__main {
+  grid-area: main;
+  min-width: 0;
+}
+
+.installation-order__intro {
+  grid-area: intro;
+}
+
+.installation-order__intro h1 {
+  max-width: 14ch;
+  margin: 0 0 10px;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.18;
+}
+
+.installation-order__intro p,
+.installation-order__form-heading p,
+.installation-order__order-copy,
+.installation-order__privacy {
+  color: var(--order-muted);
+  font-size: 0.9rem;
+  line-height: 1.65;
+}
+
+.installation-order__intro .installation-order__demo {
+  margin-top: 7px;
+  font-size: 0.8125rem;
+}
+
+.installation-order__form,
+.installation-order__quote,
+.installation-order__order,
+.installation-order__notice {
+  padding: clamp(20px, 3vw, 30px);
+  border: 1px solid var(--order-line);
+  border-radius: 12px;
+  background: var(--order-paper);
+}
+
+.installation-order__form-heading {
+  margin-bottom: 22px;
+}
+
+.installation-order__form-heading h2,
+.installation-order__notice h2,
+.installation-order__order h2 {
+  margin-bottom: 6px;
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.installation-order__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.installation-order__field {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  margin: 0;
+  color: var(--order-ink);
+  font-size: 0.875rem;
+  font-weight: 620;
+}
+
+.installation-order__field--wide {
+  grid-column: 1 / -1;
+}
+
+.installation-order__field input,
+.installation-order__field textarea {
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 11px 12px;
+  border: 1px solid #aebcaf;
+  border-radius: 7px;
+  background: #fff;
+  color: var(--order-ink);
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.45;
+  transition:
+    border-color 150ms ease-out,
+    box-shadow 150ms ease-out;
+}
+
+.installation-order__field textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.installation-order__field input::placeholder,
+.installation-order__field textarea::placeholder {
+  color: #627568;
+  opacity: 1;
+}
+
+.installation-order__field input:focus,
+.installation-order__field textarea:focus {
+  border-color: var(--order-accent);
+  outline: 3px solid #dce9de;
+  outline-offset: 1px;
+}
+
+.installation-order__field [aria-invalid='true'] {
+  border-color: #a44232;
+}
+
+.installation-order__field-error,
+.installation-order__error {
+  color: #8a352a;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.installation-order__error {
+  margin-top: 14px;
+}
+
+.installation-order__button {
+  display: inline-flex;
+  width: 100%;
+  min-height: 50px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 12px 18px;
+  border: 1px solid var(--order-accent);
+  border-radius: 7px;
+  background: var(--order-accent);
+  color: #fffefa;
+  font-size: 0.9375rem;
+  font-weight: 680;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  transition:
+    background-color 160ms ease-out,
+    border-color 160ms ease-out,
+    var(--press-transition);
+}
+
+.installation-order__button:hover:not(:disabled) {
+  border-color: #173e32;
+  background: #173e32;
+}
+
+.installation-order__button:focus-visible,
+.installation-order__text-button:focus-visible,
+.installation-order__back:focus-visible {
+  outline: 3px solid #b88736;
+  outline-offset: 3px;
+}
+
+.installation-order__button--secondary {
+  border-color: var(--order-line);
+  background: #fffefa;
+  color: var(--order-accent);
+}
+
+.installation-order__button--secondary:hover:not(:disabled) {
+  border-color: #9ead9b;
+  background: #f0f3eb;
+}
+
+.installation-order__text-button {
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--order-muted);
+  font-size: 0.875rem;
+  font-weight: 620;
+}
+
+.installation-order__privacy {
+  margin-top: 12px;
+  font-size: 0.8125rem;
+}
+
+.installation-order__details {
+  display: grid;
+  gap: 18px;
+  margin: 22px 0;
+}
+
+.installation-order__details > div {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.7fr) minmax(0, 1.3fr);
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #e4e9e0;
+}
+
+.installation-order__details dt {
+  color: var(--order-muted);
+  font-size: 0.875rem;
+}
+
+.installation-order__details dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.installation-order__details .installation-order__amount {
+  font-size: 1.375rem;
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.installation-order__expiry {
+  color: #6e5120;
+  font-size: 0.8125rem;
+}
+
+.installation-order__order-copy {
+  margin-top: 16px;
+}
+
+.installation-order__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  background: #f0f3eb;
+  color: #53675a;
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.installation-order__status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.installation-order__status--paid {
+  background: #e2f0e4;
+  color: #255b39;
+}
+
+.installation-order__status--failed,
+.installation-order__status--expired {
+  background: #f8e9e4;
+  color: #8a352a;
+}
+
+.installation-order__notice--error {
+  border-color: #dbb5ac;
+  background: #fffaf8;
+}
+
+.installation-order__loading {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 16px;
+  border: 3px solid #dce5d8;
+  border-top-color: var(--order-accent);
+  border-radius: 50%;
+  animation: installation-order-spin 800ms linear infinite;
+}
+
+.installation-order__aside {
+  position: sticky;
+  top: 24px;
+  grid-area: illustration;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #eef2e9;
+}
+
+.installation-order__aside img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  object-position: center;
+}
+
+@keyframes installation-order-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .installation-order__loading {
+    animation: none;
+  }
+
+  .installation-order__field input,
+  .installation-order__field textarea,
+  .installation-order__button {
+    transition: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .installation-order {
+    padding: 18px 0 40px;
+  }
+
+  .installation-order__layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'intro' 'illustration' 'main';
+    gap: 18px;
+  }
+
+  .installation-order__intro h1 {
+    font-size: 1.75rem;
+  }
+
+  .installation-order__aside {
+    position: static;
+  }
+
+  .installation-order__aside img {
+    aspect-ratio: 2 / 1;
+    max-height: 220px;
+    object-position: center 16%;
+  }
+}
+
+@media (max-width: 480px) {
+  .installation-order__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .installation-order__field--wide {
+    grid-column: auto;
+  }
+
+  .installation-order__form,
+  .installation-order__quote,
+  .installation-order__order,
+  .installation-order__notice {
+    padding: 18px;
+  }
+
+  .installation-order__details > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
+</style>

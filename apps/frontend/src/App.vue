@@ -8,6 +8,7 @@ import type {
 } from './features/api/contracts'
 import AppHeader from './components/AppHeader.vue'
 import AppNavigation from './components/AppNavigation.vue'
+import InstallationOfferDialog from './components/InstallationOfferDialog.vue'
 import ShipmentAlert from './components/ShipmentAlert.vue'
 import { createPushController } from './composables/usePush'
 import { useScrollImmersion } from './composables/useScrollImmersion'
@@ -40,11 +41,24 @@ const modeLabel = computed(() =>
 )
 const onShipmentList = computed(() => route.name === 'shipments')
 const inSettings = computed(() => route.name === 'settings')
+const locationId = computed(() => (user.value ? services.locationId?.() : null))
+const installationOfferKey = computed(() => {
+  const account = user.value
+  const location = locationId.value
+  if (
+    account?.role !== 'admin' ||
+    !onShipmentList.value ||
+    !services.installation ||
+    !location
+  )
+    return null
+  return `cekrir:installation-offer:${services.mode}:${encodeURIComponent(account.id)}:${encodeURIComponent(location)}`
+})
 const pushUser = computed(() =>
   user.value
     ? {
         id: user.value.id,
-        householdId: services.locationId?.() ?? '',
+        householdId: locationId.value ?? '',
         role: user.value.role,
         displayName: user.value.full_name,
         loginId: user.value.email,
@@ -80,7 +94,9 @@ const guideKind = computed(() => route.meta.guide)
 const inFocusedPage = computed(
   () =>
     !!user.value &&
-    (route.name === 'shipment-detail' || (isAdmin.value && !!guideKind.value)),
+    (route.name === 'shipment-detail' ||
+      route.name === 'installation-order' ||
+      (isAdmin.value && !!guideKind.value)),
 )
 const showNavigation = computed(
   () => isAdmin.value && !inSettings.value && !inFocusedPage.value,
@@ -103,6 +119,10 @@ function leaveDeviceGuide(register = false) {
 function backFromSettings() {
   if (router.options.history.state.settingsOpenedInApp) router.back()
   else void router.replace({ name: 'shipments' })
+}
+function backFromInstallation() {
+  if (typeof router.options.history.state.back === 'string') router.back()
+  else void router.replace({ name: 'devices' })
 }
 function focusMain() {
   document.getElementById('main-content')?.focus()
@@ -265,6 +285,8 @@ watch(
 
 const screenKey = computed(() => {
   const account = user.value
+  if (route.name === 'installation-order')
+    return `installation-order:${account?.id}:${locationId.value}`
   return onShipmentList.value || route.name === 'shipment-detail'
     ? `shipments:${account?.id}:${account?.role}`
     : `${String(route.name)}:${account?.id}`
@@ -294,10 +316,19 @@ const screenBindings = computed(() => {
         'onUpdate:category': (kind: DeviceCategory) =>
           (deviceCategory.value = kind),
         services: deviceServices.value,
+        installationAvailable: Boolean(
+          services.installation && locationId.value,
+        ),
         user: account,
         registrationRequest: registrationRequest.value,
         onRegistrationHandled: () => (registrationRequest.value = null),
         onSessionExpired: () => services.auth.logout(),
+      }
+    case 'installation-order':
+      return {
+        service: locationId.value ? services.installation : undefined,
+        mode: services.mode,
+        onBack: backFromInstallation,
       }
     case 'esp32-setup':
     case 'bardi-setup':
@@ -407,6 +438,11 @@ onUnmounted(() => {
       aria-hidden="true"
     />
     <AppNavigation v-if="showNavigation" :scrolling="scrolling" />
+    <InstallationOfferDialog
+      v-if="installationOfferKey && services.devices"
+      :devices="services.devices"
+      :storage-key="installationOfferKey"
+    />
   </div>
 </template>
 

@@ -63,7 +63,6 @@ def create_app(
         TuyaCapture(
             settings.tuya_api_key.get_secret_value(),
             str(settings.tuya_api_endpoint),
-            settings.tuya_cctv_device_id,
         )
         if settings.tuya_api_key
         else None
@@ -73,6 +72,7 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
+        allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
         allow_headers=[
             "Content-Type",

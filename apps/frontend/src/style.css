@@ -978,13 +978,13 @@ footer {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :where(button, a[href], summary) {
+  :where(button, a[href], select, summary) {
     --press-scale: none;
     scale: var(--press-scale);
     transition: var(--press-transition);
   }
 
-  :where(button, a[href], summary):is(:active, [data-pressed]):not(
+  :where(button, a[href], select, summary):is(:active, [data-pressed]):not(
       :disabled,
       [aria-disabled='true']
     ) {

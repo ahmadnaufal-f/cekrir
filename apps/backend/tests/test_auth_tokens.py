@@ -60,6 +60,9 @@ def test_refresh_endpoint_checks_account_and_current_role(settings, user):
         def get(self, model, user_id):
             return user if user_id == user.id else None
 
+        def execute(self, statement):
+            return SimpleNamespace(first=lambda: None)
+
     app = FastAPI()
     app.state.settings = settings
     app.add_middleware(RolePermissionMiddleware)

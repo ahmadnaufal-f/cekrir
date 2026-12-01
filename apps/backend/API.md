@@ -27,11 +27,13 @@ Except for health and the public authentication endpoints, send `Authorization: 
 | PATCH | `/api/v1/auth/users/{user_id}/role` | `users:role:update` | UUID `user_id`; JSON `role` is `admin` or `member`. Returns the updated user; 404 if missing, 409 for a conflicting location assignment. |
 | GET | `/api/v1/shipments` | `shipments:read` | Returns shipments. Query `limit` defaults to 100, range 1–500; `offset` defaults to 0, minimum 0. |
 | POST | `/api/v1/shipments` | `shipments:create` | JSON `resi_number`, `courier`. Returns shipment: 201 if created, 200 if already present. Tracking provider failure: 502. |
+| POST | `/api/v1/shipments/expected` | `shipments:create` | Save an expected SPX package at the account's receiving location. Returns 201 when created or 200 for an existing package. |
+| POST | `/api/v1/shipments/analyze-screenshot` | `shipments:create` | Raw PNG, JPEG, or WebP. Returns extracted shipment fields for review. See [Screenshot autofill](#screenshot-autofill). |
 | POST | `/api/v1/shipments/{shipment_id}/refresh` | `shipments:refresh` | Refreshes tracking and returns the shipment; 404 if missing, 502 for provider failure. |
 | POST | `/api/v1/tracking/binderbyte` | `shipments:read` | JSON `resi_number`, `courier`, optional `phone_last_five`; returns BinderByte summary, detail and history; 503 when unavailable or unconfigured. |
-| POST | `/api/v1/devices/{device_id}/frames?courier=jne` | `X-Device-Key` | Raw JPEG from the assigned ESP. Authenticates its individual key, records its check-in and processes barcodes. |
+| POST | `/api/v1/devices/{device_id}/frames?courier=jne` | `X-Device-Key` | Raw JPEG from the assigned ESP. The `courier` query parameter is optional; without it, return the barcode but do not create or update a shipment. Automatic tracking returns only the status to the device. |
 | POST | `/api/v1/detections` | `detections:create` or ingestion key as described below | JSON `resi_number`, `courier`, `camera_id`; returns `created` and `shipment`. |
-| POST | `/api/v1/detections/frame?courier=jne&camera_id=door` | `detections:create` or ingestion key as described below | Raw JPEG body with `Content-Type: image/jpeg`; returns `detected_count`, `ambiguous`, and `detections`. |
+| POST | `/api/v1/detections/frame?courier=jne&camera_id=door` | `detections:create` or ingestion key as described below | Raw JPEG body with `Content-Type: image/jpeg`; `courier` is optional. Without it, returns a barcode without creating or updating a shipment. |
 | GET | `/api/v1/notifications` | `notifications:read` | Returns notifications. Supports the same `limit` and `offset` rules as shipments. |
 | POST | `/api/v1/notifications/fcm` | `notifications:read` | JSON `token`, `location_id`; associates a push token with the authenticated user and an accessible location. |
 | POST | `/api/v1/notifications/fcm/unregister` | `notifications:read` | JSON `token`; removes the authenticated user's push registration. |
@@ -40,8 +42,10 @@ Except for health and the public authentication endpoints, send `Authorization: 
 | GET | `/api/v1/locations` | `locations:manage` | Lists owned locations, each with `esp_device_id`, `onboarding_complete`, and `camera_ids`. |
 | POST | `/api/v1/locations` | `locations:manage` | JSON `name`; creates a location owned by the admin. Onboarding is incomplete until an ESP is assigned. |
 | POST | `/api/v1/locations/{location_id}/esp/credentials` | `locations:manage` | Rotates the ESP key and returns `device_id` and `device_key` once. Previously issued keys stop working. |
-| POST | `/api/v1/locations/{location_id}/cctv` | `locations:manage` | JSON `name`, `stream_url`, `username`, `password`; encrypts the connection details and returns the camera ID and name. |
-| GET | `/api/v1/locations/{location_id}/cctv` | `locations:manage` | Lists the location's CCTV cameras without returning their connection details. |
+| POST | `/api/v1/locations/{location_id}/cctv` | `locations:manage` | Registers a camera with encrypted `stream_url`, `username`, and `password`. Accepts `name` and an optional authorized `tuya_device_id`. |
+| GET | `/api/v1/locations/{location_id}/cctv` | `locations:manage` | Lists camera metadata, including `tuya_device_id` and `is_delivery_camera`. |
+| PATCH | `/api/v1/locations/{location_id}/cctv/{camera_id}` | `locations:manage` | Updates `name` and any supplied `tuya_device_id` or `connection`. An explicit `null` device ID clears the Tuya link and selection. |
+| PUT | `/api/v1/locations/{location_id}/cctv/{camera_id}/delivery` | `locations:manage` | Selects a linked camera as the location's only delivery camera. Returns 409 when the camera has no Tuya link authorized for the location. |
 | PUT | `/api/v1/locations/{location_id}/esp/{device_id}` | `locations:manage` | Assigns an ESP identifier to an owned location. Idempotent for the same assignment; returns 409 if either the location or ESP is already assigned elsewhere. |
 | DELETE | `/api/v1/locations/{location_id}/esp` | `locations:manage` | Removes the ESP assignment, making onboarding incomplete until another ESP is assigned. |
 | PUT | `/api/v1/locations/{location_id}/members/{user_id}` | `locations:manage` | Assigns a user to an admin-owned location; repeats are safe. |
@@ -51,7 +55,9 @@ Except for health and the public authentication endpoints, send `Authorization: 
 | POST | `/api/v1/payments` | `payments:create` | JSON `reference`, integer `amount`, optional `currency` (`IDR`); `Idempotency-Key` header required. Returns a draft: 201 when created or 200 for an identical replay; 409 if the key is reused with different data. |
 | GET | `/api/v1/payments/{payment_id}` | `payments:read` | Returns the authenticated user's payment draft by UUID; 404 if unavailable. |
 
-For detection endpoints, if `CEKRIR_INGEST_API_KEY` is configured, the matching `X-Ingest-Key` header is required instead of bearer authentication. If it is not configured, a bearer token with `detections:create` is required. JPEG requests are limited to 512 KiB, 2 megapixels and 2048 pixels per side. Wrong content type returns 415, oversized body 413, and invalid image or metadata 422. The detector reports ambiguous multiple codes instead of creating a shipment. It does not save frames as images.
+For detection endpoints, if `CEKRIR_INGEST_API_KEY` is configured, the matching `X-Ingest-Key` header is required instead of bearer authentication. If it is not configured, a bearer token with `detections:create` is required. JPEG requests are limited to 512 KiB, 4 megapixels and 2048 pixels per side; images above 2 megapixels are resized in memory before decoding. Wrong content type returns 415, oversized body 413, and invalid image or metadata 422. The detector reports ambiguous multiple codes instead of creating a shipment. It does not save frames as images.
+
+Automatic BinderByte lookup is disabled while `CEKRIR_BINDERBYTE_DETECTION_COURIER` is empty. To enable it later, set that value and `CEKRIR_BINDERBYTE_API_KEY`; the configured courier must match the detection's courier. The first arrival attempts a lookup and returns its result as `tracking`. Repeated scans do not repeat the lookup. If BinderByte fails, the arrival still succeeds; call `/api/v1/tracking/binderbyte` to retry manually. An authenticated ESP response contains only the tracking status to keep its response small; the dedicated tracking endpoint returns the full details. The current ESP firmware still requires a courier in its configuration even though the backend frame endpoint accepts an omitted courier.
 
 Payments are draft records only: no QRIS transaction or payment processing endpoint is implemented yet. Roles and permissions have no standalone CRUD endpoints. A location can have at most one ESP and any number of cameras. `onboarding_complete` becomes true after the assigned ESP makes an authenticated frame request. A matching physical detection sets the existing shipment to delivered without replacing its other details; a new barcode creates a delivered shipment. The configured CCTV details are stored for later use; registering a CCTV does not start a camera connection or scanning worker.
 
@@ -68,6 +74,29 @@ Select Resend by setting `CEKRIR_EMAIL_PROVIDER=resend`, `CEKRIR_RESEND_API_KEY`
 For package notifications, the main API snapshots the mapped camera's location when a detection notification is created through `/api/v1/detections` or `/api/v1/detections/frame`. It sends to the location admin and members whose database accounts are active and email-verified, with one email per user. A camera must be assigned to a location before its detections can generate location emails. Notifications for unassigned cameras do not send email. The separate camera-preview server's `/camera/frame` only displays JPEGs and does not perform package detection or trigger these emails. The existing shared ingestion key does not authenticate an individual camera: someone with that key can claim a different camera ID, so per-device credentials are needed before relying on this mapping across untrusted devices.
 
 The individual email endpoint allows an admin to send to themselves or to an active, verified member of an owned location. Use a unique `Idempotency-Key` for each new message; Resend uses the derived per-user key to deduplicate retries for 24 hours. Email is sent synchronously and a successful response means the provider accepted the request, not that it reached the recipient. Package and welcome emails are best-effort: failures are logged and are not queued for retry. The existing in-app notification list and Redis WebSocket are not yet scoped by location; the location restriction described here applies to email.
+
+### Expected packages
+
+Send `resi_number` and `courier` (`spx`), plus optional `sender_name` and `product_names`. The response includes the saved details and starts with `status: "pending"`. The number is normalized using the existing shipment rules. The API returns `409` if the signed-in account has no receiving location. Duplicate submissions of the same tracking number at the same location return the existing record.
+
+The location owner and its members can see the expected package in `GET /api/v1/shipments` and `GET /api/v1/shipments/{shipment_id}`. Apply Alembic revision `20261125_0013` before deploying the backend that serves this route.
+
+### Screenshot autofill
+
+Send the original screenshot bytes with `Content-Type: image/png`, `image/jpeg`, or `image/webp`. The image must be static, at most 5 MiB, and at most 20 megapixels. The endpoint returns `200` with the fields below when analysis completes, including when some fields are unreadable. Results are for review only. Cekrir does not persist the image or this response.
+
+```json
+{
+  "resi_number": "000Example12",
+  "courier_service": "SPX Express",
+  "sender_name": null,
+  "product_names": ["Storage box"]
+}
+```
+
+Unreadable text fields return `null` and unavailable products return `[]`. Errors use `413` for an oversized body, `415` for an unsupported media type, `422` for an invalid image, `502` for invalid provider output, `503` for an unavailable or unconfigured provider, and `504` for a provider timeout.
+
+Set `CEKRIR_OPENAI_API_KEY` in the backend environment and optionally set `CEKRIR_SCREENSHOT_MODEL` to a model that supports images and structured output. The default is `gpt-6-luna`. The backend sends the screenshot to OpenAI with `store: false` and a 25-second provider deadline. When the API is behind Nginx, apply the screenshot route block from [the proxy template](../../deploy/nginx/cekrir.conf) to the active API server, including its HTTPS configuration.
 
 ### Live notifications WebSocket
 

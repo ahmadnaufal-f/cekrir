@@ -10,7 +10,10 @@ import DeviceManagementDialog from '../components/DeviceManagementDialog.vue'
 import PageHeader from '../components/PageHeader.vue'
 import { adminCopy } from '../lib/admin-copy'
 import { deviceGuideCopy } from '../lib/device-guide-copy'
-import { isDeviceSetupComplete } from '../lib/device-setup-state'
+import {
+  hasNoInstalledDevices,
+  isDeviceSetupComplete,
+} from '../lib/device-setup-state'
 import { configuredReference, esp32SetupContent } from '../lib/setup-reference'
 import { ServiceError } from '../services/contracts'
 import type { AppServices } from '../services/contracts'
@@ -27,6 +30,7 @@ const props = defineProps<{
   user: DeviceUser
   category: DeviceCategory
   registrationRequest?: DeviceCategory | null
+  installationAvailable?: boolean
 }>()
 const emit = defineEmits<{
   sessionExpired: []
@@ -52,9 +56,19 @@ const dialog = shallowRef<DeviceDialog | null>(null)
 const deviceKey = shallowRef<string | null>(null)
 const provisioning = shallowRef(false)
 const isAdmin = computed(() => props.user.role === 'admin')
+const showInstallationOffer = computed(
+  () =>
+    props.installationAvailable &&
+    inventoryState.value === 'ready' &&
+    inventory.value &&
+    hasNoInstalledDevices(inventory.value),
+)
 const selectedCameraId = computed(
   () => inventory.value?.selectedDeliveryCameraId ?? null,
 )
+function needsTuyaLink(camera: CameraSummary): boolean {
+  return props.services?.mode === 'live' && camera.tuyaDeviceId === null
+}
 const esp32Description = computed(() =>
   inventory.value?.esp32 ? copy.esp32ManageDescription : copy.esp32Description,
 )
@@ -228,22 +242,26 @@ async function closeDeviceDialog() {
       .getElementById(`device-tabs-${props.category}`)
       ?.focus({ preventScroll: true })
 }
-async function selectCamera(cameraId: string) {
+async function selectCamera(camera: CameraSummary) {
   const services = props.services
   if (
     !services ||
     !isAdmin.value ||
     selecting.value ||
     dialog.value ||
-    !inventory.value?.cameras.some((camera) => camera.id === cameraId)
+    !inventory.value?.cameras.some((entry) => entry.id === camera.id)
   )
     return
+  if (needsTuyaLink(camera)) {
+    openCameraManagement('edit-camera', camera)
+    return
+  }
   const request = generation
   selecting.value = true
   errorMessage.value = ''
   noticeMessage.value = ''
   try {
-    const result = await services.devices.selectCamera(cameraId)
+    const result = await services.devices.selectCamera(camera.id)
     if (isCurrent(request)) inventory.value = result
   } catch (cause) {
     if (!isCurrent(request)) return
@@ -306,6 +324,24 @@ onUnmounted(() => {
       {{ adminCopy.common.adminOnly }}
     </p>
     <template v-else>
+      <section
+        v-if="showInstallationOffer"
+        class="installation-entry"
+        aria-labelledby="installation-entry-title"
+      >
+        <div>
+          <h2 id="installation-entry-title">Belum punya perangkat?</h2>
+          <p>
+            Teknisi kami bisa membantu memasang ESP32 dan CCTV di rumah Anda.
+          </p>
+        </div>
+        <RouterLink
+          class="button button--primary"
+          :to="{ name: 'installation-order' }"
+        >
+          Pesan jasa pemasangan
+        </RouterLink>
+      </section>
       <TabSelector
         id="device-tabs"
         :model-value="category"
@@ -437,10 +473,14 @@ onUnmounted(() => {
                       class="button button--quiet camera-select"
                       type="button"
                       :disabled="selecting"
-                      @click="selectCamera(camera.id)"
+                      @click="selectCamera(camera)"
                     >
                       <AppIcon name="camera" />{{
-                        selecting ? copy.selectingCamera : copy.selectCamera
+                        selecting
+                          ? copy.selectingCamera
+                          : needsTuyaLink(camera)
+                            ? copy.linkTuyaCamera
+                            : copy.selectCamera
                       }}
                     </button>
                   </template>
@@ -558,6 +598,34 @@ onUnmounted(() => {
 }
 .devices-screen > .banner {
   padding-inline: var(--card-inset);
+}
+.installation-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: 24px;
+  padding: 18px var(--card-inset);
+  border: 1px solid #d5decf;
+  border-radius: 12px;
+  background: #eef2e8;
+}
+.installation-entry h2 {
+  margin-bottom: 4px;
+  font-size: 1rem;
+}
+.installation-entry p {
+  color: #53675a;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.installation-entry .button {
+  min-height: 48px;
+  justify-content: center;
+  font-size: 0.875rem;
+  text-align: center;
+  text-decoration: none;
 }
 .device-panel__description {
   max-width: 65ch;

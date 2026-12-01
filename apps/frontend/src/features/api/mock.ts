@@ -6,8 +6,12 @@ import type {
   User,
 } from './contracts'
 import { createMockServices } from '../../services/mock'
+import { createInstallationMock } from '../installation/mock'
 
-export function createApiMock({ simulateDetection = false } = {}): ApiServices {
+export function createApiMock({
+  simulateDetection = false,
+  emptyDevices = false,
+} = {}): ApiServices {
   const date = '2026-11-19T08:00:00Z'
   const users: User[] = ['admin', 'member'].map((role, index) => ({
     id: `demo-user-${index}`,
@@ -54,7 +58,7 @@ export function createApiMock({ simulateDetection = false } = {}): ApiServices {
     fetch: async (input, init) => {
       const url = new URL(String(input))
       const path = url.pathname.replace('/api/v1', '')
-      const body = init?.body ? JSON.parse(String(init.body)) : {}
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {}
       const response = (value: unknown, status = 200) =>
         new Response(JSON.stringify(value), {
           status,
@@ -96,6 +100,44 @@ export function createApiMock({ simulateDetection = false } = {}): ApiServices {
         return match ? response(pair(match)) : response({}, 401)
       }
       if (!user) return response({}, 401)
+      if (path === '/shipments/analyze-screenshot' && init?.method === 'POST')
+        return response({
+          resi_number: '000Demo123',
+          courier_service: 'SPX Express',
+          sender_name: 'Toko Contoh',
+          product_names: ['Kotak penyimpanan'],
+        })
+      if (path === '/shipments/expected' && init?.method === 'POST') {
+        if (
+          body.courier !== 'spx' ||
+          !/^[A-Za-z0-9-]{3,64}$/.test(body.resi_number?.trim() ?? '')
+        )
+          return response({}, 422)
+        const resiNumber = body.resi_number.trim().toUpperCase()
+        const existing = shipments.find(
+          (item) => item.courier === 'spx' && item.resi_number === resiNumber,
+        )
+        if (existing) return response(existing)
+        const now = new Date().toISOString()
+        const item: Shipment = {
+          id: `demo-shipment-${shipments.length + 1}`,
+          courier: 'spx',
+          resi_number: resiNumber,
+          sender_name: body.sender_name,
+          product_names: body.product_names,
+          source: 'manual',
+          camera_id: null,
+          status: 'pending',
+          summary: 'Menunggu paket tiba.',
+          provider: 'manual',
+          history: [],
+          created_at: now,
+          checked_at: now,
+          last_detected_at: null,
+        }
+        shipments.unshift(item)
+        return response(item, 201)
+      }
       if (path === '/shipments' && init?.method === 'POST') {
         const existing = shipments.find(
           (value) =>
@@ -146,6 +188,7 @@ export function createApiMock({ simulateDetection = false } = {}): ApiServices {
     },
   })
   const { devices } = createMockServices({
+    emptyDevices,
     deviceUser() {
       const user = client.user()
       return (
@@ -163,6 +206,8 @@ export function createApiMock({ simulateDetection = false } = {}): ApiServices {
     ...client,
     mode: 'mock',
     devices,
+    locationId: () => (client.user() ? 'household-demo' : null),
+    installation: createInstallationMock(() => client.user()?.role === 'admin'),
     notifications: {
       ...client.notifications,
       connect(handlers) {

@@ -36,6 +36,7 @@ export interface MockServiceOptions {
   /** Smaller pages are useful for exercising cursor behaviour in a local demo. Default: 20. */
   pageSize?: number
   deviceUser?: () => AppUser | null
+  emptyDevices?: boolean
 }
 
 export type MockFailurePoint =
@@ -260,16 +261,9 @@ export function createMockHarness(
     )
 
     households.set('household-demo', {
-      inventory: {
-        esp32: INITIAL_DEMO_INVENTORY.esp32
-          ? { ...INITIAL_DEMO_INVENTORY.esp32 }
-          : null,
-        cameras: INITIAL_DEMO_INVENTORY.cameras.map((camera) => ({
-          ...camera,
-        })),
-        selectedDeliveryCameraId:
-          INITIAL_DEMO_INVENTORY.selectedDeliveryCameraId,
-      },
+      inventory: options.emptyDevices
+        ? { esp32: null, cameras: [], selectedDeliveryCameraId: null }
+        : cloneInventory(INITIAL_DEMO_INVENTORY),
     })
     households.set('household-tetangga', {
       inventory: { esp32: null, cameras: [], selectedDeliveryCameraId: null },
@@ -594,6 +588,7 @@ export function createMockHarness(
         const camera: CameraSummary = {
           id: `camera-demo-new-${++cameraSequence}`,
           name,
+          ...(input.tuyaDeviceId && { tuyaDeviceId: input.tuyaDeviceId }),
           configurationState,
           verificationState: 'not_tested',
         }
@@ -613,15 +608,21 @@ export function createMockHarness(
         if (input.connection && !input.connection.url.trim())
           throw fieldError('url')
         injectFailure('camera-update')
+        const metadata = {
+          name,
+          ...(input.tuyaDeviceId !== undefined && {
+            tuyaDeviceId: input.tuyaDeviceId,
+          }),
+        }
         // Keep the saved state for a rename. Replacing connection details requires verification again.
         inventory.cameras[index] = input.connection
           ? {
               ...camera,
-              name,
+              ...metadata,
               configurationState: 'configured',
               verificationState: 'not_tested',
             }
-          : { ...camera, name }
+          : { ...camera, ...metadata }
         return cloneInventory(inventory)
       },
       async removeCamera(id: string): Promise<DeviceInventory> {

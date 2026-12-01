@@ -69,9 +69,9 @@ This backend detection creates a shipment and feed notification. If `CEKRIR_INGE
 
 ## Tuya delivery photos
 
-Set `TUYA_API_KEY`, `TUYA_API_ENDPOINT`, and `TUYA_CCTV_DEVICE_ID` in the ignored `apps/backend/.env`. The device ID must identify the selected delivery camera in the Tuya account. The backend requires all three values together and uses HTTPS to request one JPEG after either `POST /api/v1/detections` or a successfully decoded `POST /api/v1/detections/frame`. Run `pnpm run db:deploy` after updating the backend. See [the cloud capture test](docs/tuya-cloud-capture-research.md).
+Set `TUYA_API_KEY`, `TUYA_API_ENDPOINT`, and `TUYA_LOCATION_DEVICES` in the ignored `apps/backend/.env`. Add the authorized Tuya device IDs for each Cekrir location, then select the delivery camera in Cekrir. The backend requests one JPEG over HTTPS after a scan from the location's ESP32 or a mapped legacy detection source. Run `pnpm run db:deploy` after updating the backend. See [CCTV onboarding](docs/device-onboarding.md#cctv) and [the cloud capture test](docs/tuya-cloud-capture-research.md).
 
-The scan response is independent of capture: it reports `photo_status: "pending"` when a photo is queued. Read `GET /api/v1/shipments/{id}` for the current status. Once `ready`, its `photo_url` points to `GET /api/v1/shipments/{id}/photo`, which requires a bearer token with `shipments:read`. Clients must fetch the JPEG with that token; an ordinary unauthenticated image tag cannot load it. Capture failures set `photo_status: "unavailable"` while preserving the shipment and notification. Duplicate scans of the same courier and resi do not queue another photo.
+The scan response is independent of capture. The JSON detection endpoint reports `photo_status: "pending"` when a photo is queued. Read `GET /api/v1/shipments/{id}` for the current status. Once `ready`, its `photo_url` points to `GET /api/v1/shipments/{id}/photo`, which requires a bearer token with `shipments:read`. Access to photos captured from a selected camera is scoped to that location's admin and members. Capture failures set `photo_status: "unavailable"` while preserving the shipment and notification. Duplicate scans of the same courier and resi do not queue another photo.
 
 JPEGs are saved under `CEKRIR_CCTV_PHOTO_DIR` (default `data/cctv-photos/`, ignored by Git). Mount that directory on persistent storage for a deployed backend. The current capture task runs inside the API process; a process crash can leave a photo marked `pending`, so a durable worker is needed before relying on this flow for high availability.
 
@@ -168,4 +168,4 @@ See [architecture and next steps](docs/architecture.md) and [tracking/CCTV integ
 
 This is a **development prototype**. The app and API bind to loopback by default. Backend records are not scoped to households. Household delivery events and Android remote push remain gaps. The backend has protected Tuya CCTV photos, while the frontend does not yet display them. The optional ingestion key protects camera submissions; it is not a user identity. See the frontend handoff documents for the per-operation status.
 
-No license has been chosen; add one before distributing the project.
+This project is licensed under the [MIT License](LICENSE).

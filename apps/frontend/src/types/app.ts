@@ -49,11 +49,13 @@ export interface DeliveryDetail extends DeliverySummary {
 export interface CameraSummary {
   id: string
   name: string
+  tuyaDeviceId?: string | null
   configurationState: 'incomplete' | 'configured'
   verificationState: 'not_tested' | 'passed' | 'failed'
 }
 export interface DeviceInventory {
   esp32: null | { id: string; name: string }
+  esp32Installed?: boolean
   cameras: CameraSummary[]
   selectedDeliveryCameraId: string | null
 }
@@ -74,6 +76,7 @@ export interface MemberInput {
 }
 export interface CameraInput {
   name: string
+  tuyaDeviceId?: string | null
   connection?: { url: string; username?: string; password?: string }
 }
 export interface DeviceRegistration {

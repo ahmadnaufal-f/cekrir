@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApiClient, apiError } from './client'
+import type { StoredSession } from './sessionStorage'
 import {
   validateRegistration,
   validateShipment,
@@ -8,6 +9,7 @@ import {
 } from './contracts'
 import { createApiMock } from './mock'
 import { createShipmentServices } from './index'
+import { hasNoInstalledDevices } from '../../lib/device-setup-state'
 const user: User = {
   id: 'user-1',
   email: 'test@example.test',
@@ -34,6 +36,124 @@ afterEach(() => {
 })
 
 describe('API session transport', () => {
+  it('uses location-scoped installation quotes and rejects unsafe checkout URLs', async () => {
+    const address = {
+      recipient_name: 'Penerima Demo',
+      phone: '+6281234567890',
+      street_address: 'Jalan Contoh 10',
+      city: 'Bandung',
+      province: 'Jawa Barat',
+      postal_code: '40123',
+    }
+    const price = { amount: 250000, currency: 'IDR' }
+    const order = { ...price, id: 'order-1', status: 'pending' }
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(json({ ...tokens(), location_id: 'location-1' }))
+      .mockResolvedValueOnce(json(null))
+      .mockResolvedValueOnce(
+        json({ ...price, id: 'quote-1', expires_at: '2099-01-01T00:00:00Z' }),
+      )
+      .mockResolvedValueOnce(
+        json({ ...order, checkout_url: 'https://pay.example/checkout' }),
+      )
+      .mockResolvedValueOnce(
+        json({ ...order, checkout_url: 'http://pay.example/checkout' }),
+      )
+    expect(
+      createApiClient({ installationCheckoutEnabled: false }).installation,
+    ).toBeUndefined()
+    const client = createApiClient({ fetch, installationCheckoutEnabled: true })
+    await client.auth.login(credentials)
+    const signal = new AbortController().signal
+    const installation = client.installation!
+    await expect(installation.current(signal)).resolves.toBeNull()
+    await expect(installation.quote(address, signal)).resolves.toMatchObject({
+      id: 'quote-1',
+      ...price,
+    })
+    expect(fetch.mock.calls[2]?.[0]).toBe(
+      '/api/v1/locations/location-1/installation/quotes',
+    )
+    expect(JSON.parse(fetch.mock.calls[2]?.[1].body)).toEqual({ address })
+
+    await expect(
+      installation.createOrder('quote-1', 'retry-key', signal),
+    ).resolves.toMatchObject(order)
+    const [url, request] = fetch.mock.calls[3]!
+    expect(url).toBe('/api/v1/locations/location-1/installation/orders')
+    expect(request.headers.get('Authorization')).toBe('Bearer access')
+    expect(request.headers.get('Idempotency-Key')).toBe('retry-key')
+    expect(JSON.parse(request.body)).toEqual({ quote_id: 'quote-1' })
+    await expect(
+      installation.getOrder('order-1', signal),
+    ).rejects.toMatchObject({ code: 'invalid_installation_response' })
+  })
+
+  it('distinguishes a provisioned ESP32 from connected hardware for installation eligibility', async () => {
+    const provisioned = {
+      id: 'location-1',
+      esp_device_id: 'esp-1',
+      onboarding_complete: false,
+    }
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(json({ ...tokens(), location_id: 'location-1' }))
+      .mockResolvedValueOnce(json([provisioned]))
+      .mockResolvedValueOnce(json([]))
+      .mockResolvedValueOnce(
+        json([{ ...provisioned, onboarding_complete: true }]),
+      )
+      .mockResolvedValueOnce(json([]))
+    const client = createApiClient({ fetch })
+    await client.auth.login(credentials)
+    const inventory = await client.devices!.inventory()
+    expect(inventory.esp32?.id).toBe('esp-1')
+    expect(hasNoInstalledDevices(inventory)).toBe(true)
+    expect(hasNoInstalledDevices(await client.devices!.inventory())).toBe(false)
+  })
+
+  it('links and selects a delivery camera at the signed-in location', async () => {
+    const location = { id: 'location-1', esp_device_id: 'esp-1' }
+    const camera = {
+      id: 'camera-1',
+      name: 'Porch',
+      tuya_device_id: 'porch-tuya',
+      is_delivery_camera: false,
+    }
+    const selectedCamera = { ...camera, is_delivery_camera: true }
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(json({ ...tokens(), location_id: location.id }))
+      .mockResolvedValueOnce(json(camera))
+      .mockResolvedValueOnce(json([location]))
+      .mockResolvedValueOnce(json([camera]))
+      .mockResolvedValueOnce(json(selectedCamera))
+      .mockResolvedValueOnce(json([location]))
+      .mockResolvedValueOnce(json([selectedCamera]))
+    const client = createApiClient({ fetch })
+
+    await client.auth.login(credentials)
+    await client.devices!.updateCamera(camera.id, {
+      name: camera.name,
+      tuyaDeviceId: camera.tuya_device_id,
+    })
+    const [editUrl, edit] = fetch.mock.calls[1]!
+    expect(editUrl).toContain('/locations/location-1/cctv/camera-1')
+    expect(edit.method).toBe('PATCH')
+    expect(JSON.parse(String(edit.body))).toEqual({
+      name: 'Porch',
+      tuya_device_id: 'porch-tuya',
+    })
+
+    const inventory = await client.devices!.selectCamera(camera.id)
+    expect(fetch.mock.calls[4]?.[0]).toContain(
+      '/locations/location-1/cctv/camera-1/delivery',
+    )
+    expect(fetch.mock.calls[4]?.[1]?.method).toBe('PUT')
+    expect(inventory.selectedDeliveryCameraId).toBe(camera.id)
+  })
+
   it('uses the signed-in location for ESP provisioning and FCM registration', async () => {
     const fetch = vi
       .fn()
@@ -200,6 +320,76 @@ describe('API session transport', () => {
     await client.auth.login(credentials)
     expect(createApiClient().user()).toBeNull()
   })
+  it('restores across launches, renews expired access, and forgets the session at logout', async () => {
+    let saved: StoredSession | null = null
+    const sessionStorage = {
+      read: async () => saved,
+      async write(session: StoredSession | null) {
+        saved = session
+      },
+    }
+    let time = 0
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(json(tokens()))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(
+        json({ ...tokens('renewed'), refresh_token: 'next' }),
+      )
+      .mockResolvedValueOnce(json([]))
+    const launch = () =>
+      createApiClient({ fetch, now: () => time, sessionStorage })
+    await launch().auth.login(credentials)
+
+    time = 901000
+    const reopened = launch()
+    await reopened.restoreSession()
+    expect(reopened.user()).toEqual(user)
+    await expect(reopened.shipments.list()).rejects.toMatchObject({
+      code: 'connection',
+    })
+    expect(reopened.user()).toEqual(user)
+    await reopened.shipments.list()
+    expect(fetch.mock.calls[2][1].body).toBe(
+      JSON.stringify({ refresh_token: 'refresh' }),
+    )
+    expect(fetch.mock.calls[3][1].headers.get('Authorization')).toBe(
+      'Bearer renewed',
+    )
+    expect(await sessionStorage.read()).toMatchObject({
+      pair: { refresh_token: 'next' },
+    })
+
+    reopened.auth.logout()
+    await vi.waitFor(() => expect(saved).toBeNull())
+    const signedOut = launch()
+    await signedOut.restoreSession()
+    expect(signedOut.user()).toBeNull()
+  })
+
+  it('discards a saved session after its original refresh deadline', async () => {
+    const sessionStorage = {
+      read: async () => ({
+        base: 'https://example.test/api/v1',
+        pair: tokens(),
+        expiresAt: 900000,
+        refreshExpiresAt: 604800000,
+      }),
+      write: vi.fn().mockResolvedValue(undefined),
+    }
+    const fetch = vi.fn()
+    const client = createApiClient({
+      baseUrl: 'https://example.test/api/v1',
+      now: () => 604800000,
+      fetch,
+      sessionStorage,
+    })
+    await client.restoreSession()
+    expect(client.user()).toBeNull()
+    expect(sessionStorage.write).toHaveBeenCalledWith(null)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('refreshes identity after a self-demotion', async () => {
     const member = { ...user, role: 'member' as const }
     const fetch = vi
@@ -353,6 +543,84 @@ describe('shipments, errors and UI boundary', () => {
     ).rejects.toMatchObject({ status: 409 })
     client.auth.logout()
   })
+})
+
+describe('screenshot autofill', () => {
+  const image = new File(['original screenshot'], 'order.png', {
+    type: 'image/png',
+  })
+  const extracted = {
+    resi_number: '000xY-128',
+    courier_service: null,
+    sender_name: 'Toko Contoh',
+    product_names: ['Kotak penyimpanan'],
+  }
+
+  it('sends the original file with the existing bearer session and returns partial details', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(json(tokens()))
+      .mockResolvedValueOnce(json(extracted))
+    const api = createApiClient({ fetch })
+    await api.auth.login(credentials)
+
+    await expect(api.shipments.analyzeScreenshot(image)).resolves.toEqual(
+      extracted,
+    )
+    expect(fetch).toHaveBeenLastCalledWith(
+      '/api/v1/shipments/analyze-screenshot',
+      expect.objectContaining({
+        method: 'POST',
+        body: image,
+        cache: 'no-store',
+      }),
+    )
+    const headers = new Headers(fetch.mock.lastCall?.[1].headers)
+    expect(headers.get('Authorization')).toBe('Bearer access')
+    expect(headers.get('Content-Type')).toBe('image/png')
+  })
+
+  it('cancels the binary request when the review is closed', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(json(tokens()))
+      .mockImplementationOnce(
+        (_input: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener(
+              'abort',
+              () => reject(init.signal?.reason),
+              { once: true },
+            )
+          }),
+      )
+    const api = createApiClient({ fetch })
+    await api.auth.login(credentials)
+    const controller = new AbortController()
+    const analysis = api.shipments.analyzeScreenshot(image, controller.signal)
+    controller.abort()
+
+    await expect(analysis).rejects.toMatchObject({ code: 'cancelled' })
+  })
+
+  it.each([413, 415, 422, 502, 503, 504])(
+    'maps HTTP %i to a screenshot-specific error',
+    async (status) => {
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(json(tokens()))
+        .mockResolvedValueOnce(json({}, status))
+      const api = createApiClient({ fetch })
+      await api.auth.login(credentials)
+
+      await expect(
+        api.shipments.analyzeScreenshot(image),
+      ).rejects.toMatchObject({
+        code: 'screenshot_analysis',
+        status,
+      })
+    },
+  )
 })
 
 describe('foreground notifications', () => {

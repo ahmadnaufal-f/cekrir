@@ -1,6 +1,18 @@
 import { Capacitor } from '@capacitor/core'
+import {
+  androidSessionStorage,
+  type SessionStorage,
+  type StoredSession,
+} from './sessionStorage'
+import { cameraInventory, type CctvRecord } from '../../lib/cctv'
 import { ServiceError } from '../../services/contracts'
+import type { ScreenshotAnalysis } from '../../types/api'
 import type { CameraInput, DeviceInventory } from '../../types/app'
+import {
+  parseInstallationOrder,
+  parseInstallationQuote,
+} from '../installation/contracts'
+import type { InstallationService } from '../installation/contracts'
 import type {
   ApiServices,
   TokenPair,
@@ -21,6 +33,27 @@ const messages: Record<number, string> = {
   502: 'Layanan pelacakan tidak tersedia. Coba lagi nanti.',
   503: 'Layanan email tidak tersedia. Akun mungkin sudah dibuat; coba kirim ulang verifikasi atau masuk.',
 }
+const screenshotErrors: Record<number, string> = {
+  413: 'Ukuran tangkapan layar melebihi 5 MiB. Pilih gambar yang lebih kecil.',
+  415: 'Pilih tangkapan layar dalam format PNG, JPEG, atau WebP.',
+  422: 'Gambar tidak dapat dibaca. Pilih tangkapan layar lain.',
+  502: 'Hasil pembacaan gambar tidak dapat diproses. Silakan coba lagi.',
+  503: 'Pembacaan gambar sedang tidak tersedia. Coba lagi atau isi detail secara manual.',
+  504: 'Waktu pembacaan gambar habis. Silakan coba lagi.',
+}
+
+function isScreenshotAnalysis(value: unknown): value is ScreenshotAnalysis {
+  if (!value || typeof value !== 'object') return false
+  const result = value as Partial<ScreenshotAnalysis>
+  return (
+    [result.resi_number, result.courier_service, result.sender_name].every(
+      (field) => field === null || typeof field === 'string',
+    ) &&
+    Array.isArray(result.product_names) &&
+    result.product_names.every((name) => typeof name === 'string')
+  )
+}
+
 export function apiError(status: number, body: unknown): ServiceError {
   const fields: Record<string, string> = {}
   const detail =
@@ -46,8 +79,10 @@ export interface ClientOptions {
   fetch?: typeof fetch
   socket?: (url: string) => WebSocket
   now?: () => number
+  sessionStorage?: SessionStorage
+  installationCheckoutEnabled?: boolean
 }
-export function createApiClient(options: ClientOptions = {}): ApiServices {
+export function createApiClient(options: ClientOptions = {}) {
   const base = (
     options.baseUrl ||
     import.meta.env.VITE_API_BASE_URL ||
@@ -61,11 +96,48 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
   let refreshExpiresAt = 0
   let generation = 0
   let refreshWork: Promise<User> | null = null
+  let storageWork = Promise.resolve()
+  const storage = options.sessionStorage
   const listeners = new Set<(user: User | null) => void>()
   const controllers = new Set<AbortController>()
   const cache = new Map<string, Shipment>()
   function notify() {
     for (const listener of listeners) listener(pair?.user || null)
+  }
+  function persist(session: StoredSession | null) {
+    if (!storage) return storageWork
+    storageWork = storageWork
+      .then(() => storage.write(session))
+      .catch(() => {
+        console.warn('Could not update the saved Cekrir session.')
+      })
+    return storageWork
+  }
+  async function restoreSession() {
+    if (!storage || pair || generation !== 0) return
+    let saved: StoredSession | null
+    try {
+      saved = await storage.read()
+    } catch {
+      return
+    }
+    if (!saved || pair || generation !== 0) return
+    if (
+      saved.base !== base ||
+      !saved.pair?.user?.id ||
+      !saved.pair.access_token ||
+      !saved.pair.refresh_token ||
+      !Number.isFinite(saved.expiresAt) ||
+      !Number.isFinite(saved.refreshExpiresAt) ||
+      now() >= saved.refreshExpiresAt
+    ) {
+      await persist(null)
+      return
+    }
+    pair = saved.pair
+    expiresAt = saved.expiresAt
+    refreshExpiresAt = saved.refreshExpiresAt
+    notify()
   }
   function clear() {
     generation++
@@ -74,21 +146,28 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
     cache.clear()
     for (const controller of controllers) controller.abort()
     controllers.clear()
+    const removal = persist(null)
     notify()
+    return removal
   }
-  function accept(value: TokenPair, version: number) {
+  async function accept(value: TokenPair, version: number) {
     if (version !== generation)
       throw new ServiceError('cancelled', 'Permintaan dibatalkan.')
     pair = value
     expiresAt = now() + value.expires_in * 1000
     refreshExpiresAt = now() + value.refresh_expires_in * 1000
+    const saved = persist({ base, pair, expiresAt, refreshExpiresAt })
     notify()
+    await saved
+    if (version !== generation)
+      throw new ServiceError('cancelled', 'Permintaan dibatalkan.')
     return value.user
   }
   async function raw<T>(
     path: string,
     init: RequestInit = {},
     token?: string,
+    timeoutMs = 15000,
   ): Promise<T> {
     if (!path.startsWith('/') || path.startsWith('//') || path.includes('://'))
       throw new ServiceError('configuration', 'Alamat API tidak valid.')
@@ -109,7 +188,7 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
         headers,
         signal: AbortSignal.any([
           controller.signal,
-          AbortSignal.timeout(15000),
+          AbortSignal.timeout(timeoutMs),
           ...(init.signal ? [init.signal] : []),
         ]),
       })
@@ -135,20 +214,20 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
   async function refresh(): Promise<User> {
     if (refreshWork) return refreshWork
     if (!pair || now() >= refreshExpiresAt) {
-      clear()
+      await clear()
       throw apiError(401, null)
     }
     const version = generation
     const token = pair.refresh_token
     const work = raw<TokenPair>('/auth/refresh', post({ refresh_token: token }))
       .then((value) => accept(value, version))
-      .catch((error) => {
+      .catch(async (error) => {
         if (
           version === generation &&
           error instanceof ServiceError &&
           error.status === 401
         )
-          clear()
+          await clear()
         throw error
       })
     refreshWork = work
@@ -158,13 +237,17 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
       if (refreshWork === work) refreshWork = null
     }
   }
-  async function authorized<T>(path: string, init?: RequestInit): Promise<T> {
+  async function authorized<T>(
+    path: string,
+    init?: RequestInit,
+    timeoutMs?: number,
+  ): Promise<T> {
     const version = generation
     if (!pair) throw apiError(401, null)
     if (now() >= expiresAt - 30000) await refresh()
     const sentToken = pair?.access_token
     try {
-      const result = await raw<T>(path, init, sentToken)
+      const result = await raw<T>(path, init, sentToken, timeoutMs)
       if (version !== generation)
         throw new ServiceError('cancelled', 'Permintaan dibatalkan.')
       return result
@@ -175,7 +258,7 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
       // Another request may already have renewed the rejected token.
       if (pair?.access_token === sentToken) await refresh()
       try {
-        const result = await raw<T>(path, init, pair?.access_token)
+        const result = await raw<T>(path, init, pair?.access_token, timeoutMs)
         if (version !== generation)
           throw new ServiceError('cancelled', 'Permintaan dibatalkan.')
         return result
@@ -185,7 +268,7 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
           retryError instanceof ServiceError &&
           retryError.status === 401
         )
-          clear()
+          await clear()
         throw retryError
       }
     }
@@ -211,10 +294,13 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
   }
   async function inventory(): Promise<DeviceInventory> {
     const id = locationId()
-    const locations =
-      await authorized<Array<{ id: string; esp_device_id: string | null }>>(
-        '/locations',
-      )
+    const locations = await authorized<
+      Array<{
+        id: string
+        esp_device_id: string | null
+        onboarding_complete?: boolean
+      }>
+    >('/locations')
     const location = locations.find((item) => item.id === id)
     if (!location)
       throw new ServiceError(
@@ -222,20 +308,52 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
         'Lokasi belum tersedia.',
         404,
       )
-    const cameras = await authorized<Array<{ id: string; name: string }>>(
+    const cameras = await authorized<CctvRecord[]>(
       `/locations/${encodeURIComponent(id)}/cctv`,
     )
     return {
       esp32: location.esp_device_id
         ? { id: location.esp_device_id, name: 'ESP32' }
         : null,
-      cameras: cameras.map((camera) => ({
-        ...camera,
-        configurationState: 'configured',
-        verificationState: 'not_tested',
-      })),
-      selectedDeliveryCameraId: null,
+      esp32Installed: location.onboarding_complete,
+      ...cameraInventory(cameras),
     }
+  }
+
+  const installationPath = () =>
+    `/locations/${encodeURIComponent(locationId())}/installation`
+  const installation: InstallationService = {
+    async quote(address, signal) {
+      return parseInstallationQuote(
+        await authorized(`${installationPath()}/quotes`, {
+          ...post({ address }),
+          signal,
+        }),
+      )
+    },
+    async current(signal) {
+      const result = await authorized(`${installationPath()}/orders/current`, {
+        signal,
+      })
+      return result === null ? null : parseInstallationOrder(result)
+    },
+    async createOrder(quoteId, key, signal) {
+      return parseInstallationOrder(
+        await authorized(`${installationPath()}/orders`, {
+          ...post({ quote_id: quoteId }),
+          headers: { 'Idempotency-Key': key },
+          signal,
+        }),
+      )
+    },
+    async getOrder(id, signal) {
+      return parseInstallationOrder(
+        await authorized(
+          `${installationPath()}/orders/${encodeURIComponent(id)}`,
+          { signal },
+        ),
+      )
+    },
   }
   const installations = new Map<string, string>()
   const unavailable = async (): Promise<never> => {
@@ -249,6 +367,11 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
     mode: 'live',
     user: () => pair?.user || null,
     locationId: () => pair?.location_id || null,
+    installation:
+      (options.installationCheckoutEnabled ??
+      import.meta.env.VITE_INSTALLATION_CHECKOUT_ENABLED === 'true')
+        ? installation
+        : undefined,
     devices: {
       inventory,
       async registerEsp32() {
@@ -272,13 +395,14 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
         if (!connection?.url || !connection.username || !connection.password)
           throw new ServiceError(
             'validation',
-            'RTMP URL, username, and password are required.',
+            'Alamat kamera, nama pengguna, dan kata sandi wajib diisi.',
             422,
           )
         await authorized(
           `/locations/${encodeURIComponent(locationId())}/cctv`,
           post({
             name: input.name,
+            tuya_device_id: input.tuyaDeviceId,
             stream_url: connection.url,
             username: connection.username,
             password: connection.password,
@@ -288,9 +412,32 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
       },
       renameEsp32: unavailable,
       removeEsp32: unavailable,
-      updateCamera: unavailable,
+      async updateCamera(id, input) {
+        await authorized(
+          `/locations/${encodeURIComponent(locationId())}/cctv/${encodeURIComponent(id)}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({
+              name: input.name,
+              tuya_device_id: input.tuyaDeviceId,
+              connection: input.connection && {
+                stream_url: input.connection.url,
+                username: input.connection.username,
+                password: input.connection.password,
+              },
+            }),
+          },
+        )
+        return inventory()
+      },
       removeCamera: unavailable,
-      selectCamera: unavailable,
+      async selectCamera(id) {
+        await authorized(
+          `/locations/${encodeURIComponent(locationId())}/cctv/${encodeURIComponent(id)}/delivery`,
+          { method: 'PUT' },
+        )
+        return inventory()
+      },
     },
     push: {
       async upsert(registration) {
@@ -385,6 +532,53 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
         cache.set(item.id, item)
         return item
       },
+      async addExpected(input) {
+        try {
+          const item = await authorized<Shipment>(
+            '/shipments/expected',
+            post(input),
+          )
+          cache.set(item.id, item)
+          return item
+        } catch (cause) {
+          if (cause instanceof ServiceError && cause.status === 409) {
+            throw new ServiceError(
+              'location_unavailable',
+              'Akun ini belum terhubung ke lokasi penerimaan.',
+              409,
+            )
+          }
+          throw cause
+        }
+      },
+      async analyzeScreenshot(image, signal) {
+        try {
+          const result = await authorized<unknown>(
+            '/shipments/analyze-screenshot',
+            {
+              method: 'POST',
+              body: image,
+              headers: { 'Content-Type': image.type },
+              cache: 'no-store',
+              signal,
+            },
+            35000,
+          )
+          if (!isScreenshotAnalysis(result)) throw apiError(502, null)
+          return result
+        } catch (cause) {
+          if (cause instanceof ServiceError && cause.status) {
+            const message = screenshotErrors[cause.status]
+            if (message)
+              throw new ServiceError(
+                'screenshot_analysis',
+                message,
+                cause.status,
+              )
+          }
+          throw cause
+        }
+      },
       async refresh(id) {
         const item = await authorized<Shipment>(
           `/shipments/${encodeURIComponent(id)}/refresh`,
@@ -423,7 +617,7 @@ export function createApiClient(options: ClientOptions = {}): ApiServices {
       },
     },
   }
-  return service
+  return { ...service, restoreSession }
 }
 
 function connectNotifications(
@@ -562,4 +756,7 @@ function connectNotifications(
 }
 
 // The active application and legacy shipment helper share the same session.
-export const liveApi = createApiClient()
+export const liveApi = createApiClient({
+  sessionStorage:
+    Capacitor.getPlatform() === 'android' ? androidSessionStorage : undefined,
+})
