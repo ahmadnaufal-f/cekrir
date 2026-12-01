@@ -6,8 +6,12 @@ import type {
   User,
 } from './contracts'
 import { createMockServices } from '../../services/mock'
+import { createInstallationMock } from '../installation/mock'
 
-export function createApiMock({ simulateDetection = false } = {}): ApiServices {
+export function createApiMock({
+  simulateDetection = false,
+  emptyDevices = false,
+} = {}): ApiServices {
   const date = '2026-11-19T08:00:00Z'
   const users: User[] = ['admin', 'member'].map((role, index) => ({
     id: `demo-user-${index}`,
@@ -184,6 +188,7 @@ export function createApiMock({ simulateDetection = false } = {}): ApiServices {
     },
   })
   const { devices } = createMockServices({
+    emptyDevices,
     deviceUser() {
       const user = client.user()
       return (
@@ -201,6 +206,8 @@ export function createApiMock({ simulateDetection = false } = {}): ApiServices {
     ...client,
     mode: 'mock',
     devices,
+    locationId: () => (client.user() ? 'household-demo' : null),
+    installation: createInstallationMock(() => client.user()?.role === 'admin'),
     notifications: {
       ...client.notifications,
       connect(handlers) {

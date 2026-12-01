@@ -10,7 +10,10 @@ import DeviceManagementDialog from '../components/DeviceManagementDialog.vue'
 import PageHeader from '../components/PageHeader.vue'
 import { adminCopy } from '../lib/admin-copy'
 import { deviceGuideCopy } from '../lib/device-guide-copy'
-import { isDeviceSetupComplete } from '../lib/device-setup-state'
+import {
+  hasNoInstalledDevices,
+  isDeviceSetupComplete,
+} from '../lib/device-setup-state'
 import { configuredReference, esp32SetupContent } from '../lib/setup-reference'
 import { ServiceError } from '../services/contracts'
 import type { AppServices } from '../services/contracts'
@@ -27,6 +30,7 @@ const props = defineProps<{
   user: DeviceUser
   category: DeviceCategory
   registrationRequest?: DeviceCategory | null
+  installationAvailable?: boolean
 }>()
 const emit = defineEmits<{
   sessionExpired: []
@@ -52,6 +56,13 @@ const dialog = shallowRef<DeviceDialog | null>(null)
 const deviceKey = shallowRef<string | null>(null)
 const provisioning = shallowRef(false)
 const isAdmin = computed(() => props.user.role === 'admin')
+const showInstallationOffer = computed(
+  () =>
+    props.installationAvailable &&
+    inventoryState.value === 'ready' &&
+    inventory.value &&
+    hasNoInstalledDevices(inventory.value),
+)
 const selectedCameraId = computed(
   () => inventory.value?.selectedDeliveryCameraId ?? null,
 )
@@ -313,6 +324,24 @@ onUnmounted(() => {
       {{ adminCopy.common.adminOnly }}
     </p>
     <template v-else>
+      <section
+        v-if="showInstallationOffer"
+        class="installation-entry"
+        aria-labelledby="installation-entry-title"
+      >
+        <div>
+          <h2 id="installation-entry-title">Belum punya perangkat?</h2>
+          <p>
+            Teknisi kami bisa membantu memasang ESP32 dan CCTV di rumah Anda.
+          </p>
+        </div>
+        <RouterLink
+          class="button button--primary"
+          :to="{ name: 'installation-order' }"
+        >
+          Pesan jasa pemasangan
+        </RouterLink>
+      </section>
       <TabSelector
         id="device-tabs"
         :model-value="category"
@@ -569,6 +598,34 @@ onUnmounted(() => {
 }
 .devices-screen > .banner {
   padding-inline: var(--card-inset);
+}
+.installation-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: 24px;
+  padding: 18px var(--card-inset);
+  border: 1px solid #d5decf;
+  border-radius: 12px;
+  background: #eef2e8;
+}
+.installation-entry h2 {
+  margin-bottom: 4px;
+  font-size: 1rem;
+}
+.installation-entry p {
+  color: #53675a;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.installation-entry .button {
+  min-height: 48px;
+  justify-content: center;
+  font-size: 0.875rem;
+  text-align: center;
+  text-decoration: none;
 }
 .device-panel__description {
   max-width: 65ch;

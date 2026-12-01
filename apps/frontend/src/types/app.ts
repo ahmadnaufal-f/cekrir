@@ -55,6 +55,7 @@ export interface CameraSummary {
 }
 export interface DeviceInventory {
   esp32: null | { id: string; name: string }
+  esp32Installed?: boolean
   cameras: CameraSummary[]
   selectedDeliveryCameraId: string | null
 }

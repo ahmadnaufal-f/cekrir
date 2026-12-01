@@ -18,7 +18,7 @@ export async function registerAndroidBackButton(router: Router) {
     }
 
     const route = router.currentRoute.value
-    if (route.meta.guide) {
+    if (route.meta.guide || route.name === 'installation-order') {
       void router.replace({ name: 'devices' })
     } else if (route.name === 'shipment-detail' || route.name === 'settings') {
       void router.replace({ name: 'shipments' })

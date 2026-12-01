@@ -6,6 +6,7 @@ import type {
   ScreenshotAnalysis,
 } from '../../types/api'
 import type { AppServices } from '../../services/contracts'
+import type { InstallationService } from '../installation/contracts'
 export type { Shipment, PackageNotification, ResiInput }
 export interface User {
   id: string
@@ -44,6 +45,7 @@ export interface ApiServices {
   user(): User | null
   subscribe(listener: (user: User | null) => void): () => void
   devices?: AppServices['devices']
+  installation?: InstallationService
   push?: AppServices['push']
   locationId?(): string | null
   auth: {
