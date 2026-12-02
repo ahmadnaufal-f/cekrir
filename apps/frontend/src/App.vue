@@ -8,7 +8,7 @@ import type {
 } from './features/api/contracts'
 import AppHeader from './components/AppHeader.vue'
 import AppNavigation from './components/AppNavigation.vue'
-import InstallationOfferDialog from './components/InstallationOfferDialog.vue'
+import IntroDialog from './components/IntroDialog.vue'
 import ShipmentAlert from './components/ShipmentAlert.vue'
 import { createPushController } from './composables/usePush'
 import { useScrollImmersion } from './composables/useScrollImmersion'
@@ -42,18 +42,11 @@ const modeLabel = computed(() =>
 const onShipmentList = computed(() => route.name === 'shipments')
 const inSettings = computed(() => route.name === 'settings')
 const locationId = computed(() => (user.value ? services.locationId?.() : null))
-const installationOfferKey = computed(() => {
-  const account = user.value
-  const location = locationId.value
-  if (
-    account?.role !== 'admin' ||
-    !onShipmentList.value ||
-    !services.installation ||
-    !location
-  )
-    return null
-  return `cekrir:installation-offer:${services.mode}:${encodeURIComponent(account.id)}:${encodeURIComponent(location)}`
-})
+const introKey = computed(() =>
+  user.value && onShipmentList.value
+    ? `cekrir:intro:${services.mode}:${encodeURIComponent(user.value.id)}`
+    : null,
+)
 const pushUser = computed(() =>
   user.value
     ? {
@@ -438,11 +431,7 @@ onUnmounted(() => {
       aria-hidden="true"
     />
     <AppNavigation v-if="showNavigation" :scrolling="scrolling" />
-    <InstallationOfferDialog
-      v-if="installationOfferKey && services.devices"
-      :devices="services.devices"
-      :storage-key="installationOfferKey"
-    />
+    <IntroDialog v-if="introKey" :key="introKey" :storage-key="introKey" />
   </div>
 </template>
 
