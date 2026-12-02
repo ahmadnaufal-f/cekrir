@@ -26,3 +26,4 @@ apps/frontend/android/app/google-services.json
 apps/frontend/ios/App/App/GoogleService-Info.plist
 apps/esp32/captures/
 .vercel/
+cekrir-app-firebase-adminsdk-fbsvc-5b49c57c93.json
