@@ -29,6 +29,8 @@ Except for health and the public authentication endpoints, send `Authorization: 
 | POST | `/api/v1/shipments` | `shipments:create` | JSON `resi_number`, `courier`. Returns shipment: 201 if created, 200 if already present. Tracking provider failure: 502. |
 | POST | `/api/v1/shipments/expected` | `shipments:create` | Save an expected SPX package at the account's receiving location. Returns 201 when created or 200 for an existing package. |
 | POST | `/api/v1/shipments/analyze-screenshot` | `shipments:create` | Raw PNG, JPEG, or WebP. Returns extracted shipment fields for review. See [Screenshot autofill](#screenshot-autofill). |
+| GET | `/api/v1/locations/{location_id}/installation/orders/current` | `locations:manage` | Returns the current pending or unfulfilled paid installation order, or `null`. Requires the current location owner. |
+| GET | `/api/v1/locations/{location_id}/installation/orders/{order_id}` | `locations:manage` | Returns a location-scoped installation order for its current owner, or 404. |
 | POST | `/api/v1/shipments/{shipment_id}/refresh` | `shipments:refresh` | Refreshes tracking and returns the shipment; 404 if missing, 502 for provider failure. |
 | POST | `/api/v1/tracking/binderbyte` | `shipments:read` | JSON `resi_number`, `courier`, optional `phone_last_five`; returns BinderByte summary, detail and history; 503 when unavailable or unconfigured. |
 | POST | `/api/v1/devices/{device_id}/frames?courier=jne` | `X-Device-Key` | Raw JPEG from the assigned ESP. The `courier` query parameter is optional; without it, return the barcode but do not create or update a shipment. Automatic tracking returns only the status to the device. |
