@@ -12,6 +12,12 @@ export async function registerAndroidBackButton(router: Router) {
       return
     }
 
+    const intro = document.querySelector('#intro-screen')
+    if (intro) {
+      intro.dispatchEvent(new Event('cekrir-back'))
+      return
+    }
+
     if (typeof router.options.history.state.back === 'string') {
       router.back()
       return

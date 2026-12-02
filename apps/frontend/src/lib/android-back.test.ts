@@ -95,6 +95,22 @@ describe('Android Back', () => {
     expect(App.minimizeApp).not.toHaveBeenCalled()
   })
 
+  it('dismisses the intro before leaving shipments', async () => {
+    const { router } = await setupRouter()
+    await router.push('/shipments')
+    const intro = new EventTarget()
+    const finish = vi.fn()
+    intro.addEventListener('cekrir-back', finish)
+    querySelector.mockImplementation((selector) =>
+      selector === '#intro-screen' ? intro : null,
+    )
+
+    pressBack()
+
+    expect(finish).toHaveBeenCalledOnce()
+    expect(App.minimizeApp).not.toHaveBeenCalled()
+  })
+
   it('backgrounds the app when Back is pressed at the root', async () => {
     const { router } = await setupRouter()
     await router.push('/shipments')

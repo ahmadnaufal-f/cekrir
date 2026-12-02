@@ -38,8 +38,13 @@ onBeforeUnmount(() => {
 <style scoped>
 canvas {
   display: block;
-  width: min(100%, 32dvh, 18rem);
+  width: min(100%, 50dvh, 30rem);
   aspect-ratio: 1;
-  margin: 0 auto 12px;
+  margin: 0 auto;
+}
+@media (orientation: portrait) and (max-height: 660px) {
+  canvas {
+    width: min(100%, 35dvh);
+  }
 }
 </style>
