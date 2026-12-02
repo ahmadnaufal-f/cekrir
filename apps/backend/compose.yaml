@@ -70,7 +70,14 @@ services:
       - CEKRIR_OPENAI_API_KEY
       - CEKRIR_SCREENSHOT_MODEL
       - CEKRIR_CCTV_ENCRYPTION_KEY
-      - CEKRIR_FIREBASE_CREDENTIALS_FILE
+      - CEKRIR_FIREBASE_CREDENTIALS_FILE=/cekrir-app-firebase-adminsdk-fbsvc-5b49c57c93.json
+    volumes:
+      - type: bind
+        source: ../../cekrir-app-firebase-adminsdk-fbsvc-5b49c57c93.json
+        target: /cekrir-app-firebase-adminsdk-fbsvc-5b49c57c93.json
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "8000:8000"
     healthcheck:

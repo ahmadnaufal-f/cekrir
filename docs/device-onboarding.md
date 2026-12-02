@@ -48,7 +48,17 @@ The optional `TUYA_CCTV_DEVICE_ID` keeps legacy single-camera deployments workin
 ## Firebase notifications
 
 1. Create a Firebase project and enable Cloud Messaging. Add the Android app using its actual application ID. Place the resulting `google-services.json` at `apps/frontend/android/app/google-services.json`; it is ignored by Git. Rebuild the Android app after running `pnpm --filter @cekrir/frontend exec cap sync android`. A real Firebase project and Android device are needed to test delivery.
-2. Create a Firebase Admin service-account JSON file and keep it outside the repository. Make it readable by the API container user. Mount it read-only into the `api` service, for example with a Compose volume mapping from the protected host path to `/run/secrets/firebase-service-account.json:ro`, and set `CEKRIR_FIREBASE_CREDENTIALS_FILE=/run/secrets/firebase-service-account.json` in the backend `.env`. Recreate the container. A host-only path in `.env` is not automatically available inside the container.
+2. Place the Firebase Admin service-account JSON at the repository root on the VM as `cekrir-app-firebase-adminsdk-fbsvc-5b49c57c93.json`. This file is ignored by Git, so copy it to the VM separately; do not commit it. The backend Compose file mounts it read-only and configures the API. From `apps/backend`, after building the API image, run:
+
+   ```bash
+   # Restrict the file to its owner and the API container's group.
+   API_GID=$(sudo docker compose run --rm --no-deps --entrypoint id api -g)
+   sudo chgrp "$API_GID" ../../cekrir-app-firebase-adminsdk-fbsvc-5b49c57c93.json
+   chmod 640 ../../cekrir-app-firebase-adminsdk-fbsvc-5b49c57c93.json
+   sudo docker compose up -d --force-recreate api
+   ```
+
+   The API container user must be able to traverse the host directories and read the file. If the file is missing, Compose fails instead of creating a directory in its place. The JSON must be in place before starting the API, including one-off API containers used for migrations.
 3. After login, the Android app requests push permission and sends its FCM token and location ID to `POST /api/v1/notifications/fcm`. The server allows registration only for the location's admin or members. A user can register multiple devices and a device may be associated with multiple locations. Remove registrations on logout using `POST /api/v1/notifications/fcm/unregister` with the token, or `DELETE /api/v1/notifications/fcm/{device_id}`.
 4. When a package arrives from a location-mapped camera or ESP, the backend attempts to send FCM to active, verified users who still belong to that location. Delivery is best effort and requires Firebase credentials; there is no retry queue. Email and frontend notifications remain separate channels. The existing in-app list and WebSocket are not yet location-scoped.
 
