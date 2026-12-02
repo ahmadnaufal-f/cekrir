@@ -11,7 +11,10 @@ const modeCopy = {
   register: {
     title: 'Buat akun anggota',
     action: 'Daftar',
-    description: 'Verifikasi email diperlukan sebelum Anda dapat masuk.',
+    description:
+      props.services.mode === 'mock'
+        ? 'Buat akun uji di perangkat ini, lalu masuk dengan email dan kata sandi yang sama.'
+        : 'Verifikasi email diperlukan sebelum Anda dapat masuk.',
   },
   resend: {
     title: 'Kirim ulang verifikasi',
@@ -76,7 +79,7 @@ async function submit() {
       switchMode('login')
       message.value =
         props.services.mode === 'mock'
-          ? 'Simulasi: akun menunggu verifikasi. Gunakan akun demo untuk masuk; tidak ada email dikirim.'
+          ? 'Akun uji siap. Masuk dengan kata sandi yang baru Anda buat.'
           : 'Periksa email Anda dan konfirmasikan melalui tombol pada tautan verifikasi. Setelah itu, masuk di sini.'
     }
   } catch (cause) {
@@ -85,9 +88,13 @@ async function submit() {
     if (Object.keys(errors.value).length) focusInvalidField()
     error.value =
       cause instanceof ServiceError && cause.status === 401
-        ? 'Email atau kata sandi salah, atau email belum diverifikasi. Anda dapat mengirim ulang verifikasi.'
+        ? props.services.mode === 'mock'
+          ? 'Email atau kata sandi salah.'
+          : 'Email atau kata sandi salah, atau email belum diverifikasi. Anda dapat mengirim ulang verifikasi.'
         : cause instanceof ServiceError && cause.status === 409
-          ? 'Email sudah terdaftar. Coba masuk atau kirim ulang verifikasi.'
+          ? props.services.mode === 'mock'
+            ? 'Email sudah terdaftar. Coba masuk.'
+            : 'Email sudah terdaftar. Coba masuk atau kirim ulang verifikasi.'
           : cause instanceof Error
             ? cause.message
             : 'Permintaan gagal.'
@@ -245,7 +252,7 @@ async function submit() {
             Buat akun
           </button>
           <button
-            v-if="mode !== 'resend'"
+            v-if="services.mode !== 'mock' && mode !== 'resend'"
             class="text-button"
             type="button"
             :disabled="busy"
