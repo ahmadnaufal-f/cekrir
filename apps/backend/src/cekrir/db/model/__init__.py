@@ -1,5 +1,6 @@
 from cekrir.db.model.base import Base
 from cekrir.db.model.email_verification import EmailVerification
+from cekrir.db.model.installation import InstallationOrder, InstallationQuote
 from cekrir.db.model.location import Location
 from cekrir.db.model.location_device import (
     CameraDevice,
@@ -23,6 +24,8 @@ __all__ = [
     "FcmDevice",
     "FcmDeviceLocation",
     "EmailVerification",
+    "InstallationOrder",
+    "InstallationQuote",
     "Location",
     "LocationMember",
     "Notification",
