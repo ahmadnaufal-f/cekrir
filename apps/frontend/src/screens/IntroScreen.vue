@@ -59,7 +59,11 @@ function swipe(event: TouchEvent) {
   >
     <div class="intro-layout">
       <header>
-        <span class="brand">Cekrir<span class="brand__dot">.</span></span>
+        <span class="brand"
+          ><img src="/package.svg" alt="" width="40" height="40" /><span
+            >Cekrir<span class="brand__dot">.</span></span
+          ></span
+        >
         <button
           class="button button--quiet"
           type="button"

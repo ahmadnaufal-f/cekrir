@@ -82,19 +82,7 @@ onUnmounted(() => {
       :to="{ name: signedIn ? 'shipments' : 'login' }"
       aria-label="Cekrir"
     >
-      <svg viewBox="0 0 28 28" fill="none" aria-hidden="true">
-        <path
-          d="m3 9 11-6 11 6v12l-11 5-11-5V9Z"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linejoin="round"
-        />
-        <path
-          d="m3 9 11 6 11-6M14 15v11M8 6l11 6"
-          stroke="currentColor"
-          stroke-width="1.6"
-        />
-      </svg>
+      <img src="/package.svg" alt="" width="40" height="40" />
       <span>cekrir<span class="brand__dot">.</span></span>
     </RouterLink>
     <div
