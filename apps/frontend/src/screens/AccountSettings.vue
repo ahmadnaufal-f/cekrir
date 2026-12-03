@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
 import ShipmentNotificationSettings from '../components/ShipmentNotificationSettings.vue'
-import type { ApiServices, User } from '../features/api/contracts'
+import type {
+  ApiServices,
+  InvitationPreview,
+  User,
+} from '../features/api/contracts'
 
 const props = defineProps<{
   user: User
@@ -17,6 +21,44 @@ const emit = defineEmits<{
   'update:notifications': [enabled: boolean]
 }>()
 const accountName = computed(() => props.user.full_name?.trim())
+const preview = ref<InvitationPreview>()
+const email = ref('')
+const busy = ref(false)
+const message = ref('')
+async function runInvitation(action: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
+  message.value = ''
+  try {
+    await action()
+    preview.value = await props.services.invitations?.list()
+  } catch (error) {
+    message.value =
+      error instanceof Error ? error.message : 'Undangan tidak tersedia.'
+  } finally {
+    busy.value = false
+  }
+}
+async function sendInvitation() {
+  await runInvitation(async () => {
+    await props.services.invitations!.create(email.value)
+    email.value = ''
+    message.value = 'Undangan tersedia bagi pemilik alamat email tersebut.'
+  })
+}
+async function join(id: string) {
+  await runInvitation(async () => {
+    await props.services.invitations!.accept(id)
+    message.value = 'Anda telah bergabung sebagai anggota.'
+  })
+}
+onMounted(async () => {
+  try {
+    preview.value = await props.services.invitations?.list()
+  } catch {
+    message.value = 'Gagal memuat undangan lokasi.'
+  }
+})
 const accountIllustration = new URL(
   '../assets/dashboard/anggota.webp',
   import.meta.url,
@@ -91,6 +133,45 @@ const liveStatus = computed(() =>
       </details>
     </section>
 
+    <article v-if="services.invitations" class="panel">
+      <h2>Undangan lokasi</h2>
+      <form v-if="user.role === 'admin'" @submit.prevent="sendInvitation">
+        <label
+          >Email anggota <input v-model="email" type="email" required
+        /></label>
+        <button class="button" :disabled="busy">Undang anggota</button>
+      </form>
+      <p v-if="preview && !preview.invitations.length">
+        Belum ada undangan untuk akun ini.
+      </p>
+      <template v-if="preview?.invitations.length">
+        <p v-for="location in preview.owned_locations" :key="location.id">
+          {{ location.name }}:
+          {{
+            location.can_remove
+              ? 'lokasi pribadi ini akan dihapus saat bergabung.'
+              : 'alihkan atau arsipkan lokasi ini sebelum bergabung.'
+          }}
+        </p>
+        <p v-if="preview.memberships_to_replace.length">
+          Keanggotaan lokasi sebelumnya akan diganti.
+        </p>
+        <div v-for="invitation in preview.invitations" :key="invitation.id">
+          <button
+            class="button"
+            :disabled="
+              busy || preview.owned_locations.some((loc) => !loc.can_remove)
+            "
+            @click="join(invitation.id)"
+          >
+            Gabung ke {{ invitation.location_name }} ({{
+              invitation.inviter_email
+            }}) sebagai anggota
+          </button>
+        </div>
+      </template>
+      <p v-if="message" role="status">{{ message }}</p>
+    </article>
     <div class="account-settings__exit">
       <button
         class="account-settings__logout"

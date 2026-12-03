@@ -372,6 +372,22 @@ export function createApiClient(options: ClientOptions = {}) {
       import.meta.env.VITE_INSTALLATION_CHECKOUT_ENABLED === 'true')
         ? installation
         : undefined,
+    invitations: {
+      list: () => authorized('/locations/invitations'),
+      async create(email) {
+        await authorized(
+          '/locations/' + encodeURIComponent(locationId()) + '/invitations',
+          post({ email }),
+        )
+      },
+      async accept(id) {
+        await authorized(
+          '/locations/invitations/' + encodeURIComponent(id) + '/accept',
+          { method: 'POST' },
+        )
+        await refresh()
+      },
+    },
     devices: {
       inventory,
       async registerEsp32() {

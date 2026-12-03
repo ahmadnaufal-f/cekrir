@@ -10,6 +10,7 @@ from cekrir.config import Settings
 from cekrir.db.model import EspDevice, Location, LocationMember, User
 from cekrir.db.repository import UserRepository
 from cekrir.schemas import TokenRead, UserRead
+from cekrir.services import invitations
 from cekrir.services.auth import (
     ACCESS_TOKEN_LIFETIME,
     REFRESH_TOKEN_LIFETIME,
@@ -122,27 +123,12 @@ def login_account(session: Session, settings: Settings, payload: CredentialsInpu
     ):
         session.rollback()
         raise InvalidCredentials("Invalid email or password")
+    user = invitations.locked_user(session, user.id)
     location_id = None
     esp_device_id = None
     if user.role == "admin":
         # Serialize concurrent first logins so they reuse the same default setup.
-        session.scalar(select(User.id).where(User.id == user.id).with_for_update())
-        location = session.scalar(
-            select(Location)
-            .where(Location.admin_user_id == user.id)
-            .order_by(Location.created_at, Location.id)
-            .limit(1)
-        )
-        if location is None:
-            location = Location(name="Main Location", admin=user)
-            session.add(location)
-            session.flush()
-        esp = session.scalar(select(EspDevice).where(EspDevice.location_id == location.id))
-        if esp is None:
-            esp = EspDevice(device_id=str(uuid4()), location_id=location.id)
-            session.add(esp)
-            session.flush()
-        location_id, esp_device_id = location.id, esp.device_id
+        location_id, esp_device_id = provision_location(session, user)
         session.commit()
     else:
         location_id, esp_device_id = location_for_user(session, user)
@@ -150,6 +136,25 @@ def login_account(session: Session, settings: Settings, payload: CredentialsInpu
     response.location_id = location_id
     response.esp_device_id = esp_device_id
     return response
+
+
+def provision_location(session: Session, user: User):
+    location = session.scalar(
+        select(Location)
+        .where(Location.admin_user_id == user.id)
+        .order_by(Location.created_at, Location.id)
+        .limit(1)
+    )
+    if location is None:
+        location = Location(name="Main Location", admin=user, personal=True)
+        session.add(location)
+        session.flush()
+    esp = session.scalar(select(EspDevice).where(EspDevice.location_id == location.id))
+    if esp is None:
+        esp = EspDevice(device_id=str(uuid4()), location_id=location.id)
+        session.add(esp)
+        session.flush()
+    return location.id, esp.device_id
 
 
 def refresh_account(session: Session, settings: Settings, token: str) -> TokenRead:
@@ -171,6 +176,16 @@ def confirm_account_email(session: Session, token: str, settings: Settings) -> N
         session.rollback()
         raise InvalidVerificationToken("Invalid or expired verification token")
     user = session.get(User, user_id)
+    invitations.lock_email(session, user.email)
+    choices = session.scalars(invitations.pending(user.email).with_for_update()).all()
+    if len(choices) == 1:
+        invitations.accept(session, user.id, choices[0].id)
+    elif not choices and not session.scalar(
+        select(LocationMember.location_id).where(LocationMember.user_id == user.id).limit(1)
+    ):
+        user.role_record = UserRepository(session).role_by_code("admin")
+        session.flush()
+        provision_location(session, user)
     recipient, name = user.email, user.full_name
     session.commit()
     try:
@@ -216,6 +231,7 @@ def change_role(session: Session, user_id: UUID, role: str) -> UserRead:
         session.rollback()
         raise UserNotFound("User not found")
     user.role_record = repository.role_by_code(role)
+    user.platform_admin = role == "admin"
     try:
         session.commit()
     except IntegrityError as exc:

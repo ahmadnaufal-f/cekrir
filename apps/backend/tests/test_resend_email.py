@@ -59,6 +59,7 @@ def test_resend_requires_a_sender_and_api_key():
 def test_welcome_email_sent_only_after_successful_verification():
     user_id = uuid4()
     session = Mock()
+    session.scalars.return_value.all.return_value = []
     session.get.return_value = Mock(email="member@example.test", full_name="Member")
     with (
         patch("cekrir.services.accounts.verify_email_user_id", return_value=user_id),

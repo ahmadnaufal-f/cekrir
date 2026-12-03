@@ -17,7 +17,7 @@ Except for health and the public authentication endpoints, send `Authorization: 
 | Method | Path | Permission / authentication | Request and result |
 | --- | --- | --- | --- |
 | GET | `/health` | Public | Returns `status`, configured `tracking_provider`, and Redis availability. |
-| POST | `/api/v1/auth/register` | Public | JSON `email`, `full_name`, `password`; 201 with a verification message and `location_id` and `esp_device_id` set to null. New accounts are inactive members without a location until assigned by an admin. Password: 12–72 characters and no more than 72 UTF-8 bytes. Duplicate email: 409; email service unavailable: 503. A 503 can occur after the inactive account has been created; use the resend-verification endpoint to retry. |
+| POST | `/api/v1/auth/register` | Public | JSON `email`, `full_name`, `password`; 201 with a verification message and `location_id` and `esp_device_id` set to null. Email verification provisions the personal location or resolves pending invitations. Password: 12–72 characters and no more than 72 UTF-8 bytes. Duplicate email: 409; email service unavailable: 503. A 503 can occur after the inactive account has been created; use the resend-verification endpoint to retry. |
 | POST | `/api/v1/auth/login` | Public | JSON `email`, `password`; returns tokens, `user`, `location_id` and `esp_device_id`. Admin login creates a default location and ESP identifier if needed and reuses them on later logins. Invalid credentials or unverified email: 401. |
 | POST | `/api/v1/auth/refresh` | Public | JSON `refresh_token`; returns a fresh token pair, user, `location_id` and `esp_device_id`. Invalid or expired token: 401. |
 | POST | `/api/v1/auth/verify-email` | Public | JSON `token` from the email; confirms the address and activates the account. Invalid or expired token: 400. |
@@ -32,7 +32,7 @@ Except for health and the public authentication endpoints, send `Authorization: 
 | GET | `/api/v1/locations/{location_id}/installation/orders/current` | `locations:manage` | Returns the current pending or unfulfilled paid installation order, or `null`. Requires the current location owner. |
 | GET | `/api/v1/locations/{location_id}/installation/orders/{order_id}` | `locations:manage` | Returns a location-scoped installation order for its current owner, or 404. |
 | POST | `/api/v1/shipments/{shipment_id}/refresh` | `shipments:refresh` | Refreshes tracking and returns the shipment; 404 if missing, 502 for provider failure. |
-| POST | `/api/v1/tracking/binderbyte` | `shipments:read` | JSON `resi_number`, `courier`, optional `phone_last_five`; returns BinderByte summary, detail and history; 503 when unavailable or unconfigured. |
+| POST | `/api/v1/tracking/binderbyte` | `shipments:read` | JSON `resi_number`, optional `courier` (default `spx`) and `phone_last_five`; returns BinderByte summary, detail and history; 503 when unavailable or unconfigured. |
 | POST | `/api/v1/devices/{device_id}/frames?courier=jne` | `X-Device-Key` | Raw JPEG from the assigned ESP. The `courier` query parameter is optional; without it, return the barcode but do not create or update a shipment. Automatic tracking returns only the status to the device. |
 | POST | `/api/v1/detections` | `detections:create` or ingestion key as described below | JSON `resi_number`, `courier`, `camera_id`; returns `created` and `shipment`. |
 | POST | `/api/v1/detections/frame?courier=jne&camera_id=door` | `detections:create` or ingestion key as described below | Raw JPEG body with `Content-Type: image/jpeg`; `courier` is optional. Without it, returns a barcode without creating or updating a shipment. |
@@ -50,7 +50,7 @@ Except for health and the public authentication endpoints, send `Authorization: 
 | PUT | `/api/v1/locations/{location_id}/cctv/{camera_id}/delivery` | `locations:manage` | Selects a linked camera as the location's only delivery camera. Returns 409 when the camera has no Tuya link authorized for the location. |
 | PUT | `/api/v1/locations/{location_id}/esp/{device_id}` | `locations:manage` | Assigns an ESP identifier to an owned location. Idempotent for the same assignment; returns 409 if either the location or ESP is already assigned elsewhere. |
 | DELETE | `/api/v1/locations/{location_id}/esp` | `locations:manage` | Removes the ESP assignment, making onboarding incomplete until another ESP is assigned. |
-| PUT | `/api/v1/locations/{location_id}/members/{user_id}` | `locations:manage` | Assigns a user to an admin-owned location; repeats are safe. |
+| PUT | `/api/v1/locations/{location_id}/members/{user_id}` | `locations:manage` and `users:read` | Assigns a user to an admin-owned location; repeats are safe. |
 | PUT | `/api/v1/locations/{location_id}/cameras/{camera_id}` | `locations:manage` | Assigns a camera ID to an admin-owned location; repeats are safe. Returns 409 if assigned elsewhere. |
 | DELETE | `/api/v1/locations/{location_id}/members/{user_id}` | `locations:manage` | Removes a member from an admin-owned location; repeats are safe. |
 | DELETE | `/api/v1/locations/{location_id}/cameras/{camera_id}` | `locations:manage` | Removes a camera assignment from an admin-owned location; repeats are safe. |
@@ -117,3 +117,40 @@ Run `apps/backend/run_camera.bat` on Windows or `apps/backend/.venv/Scripts/pyth
 | GET | `/camera/stream` | Continuous `multipart/x-mixed-replace; boundary=frame` response containing new JPEG frames. |
 
 Only the latest frame is held in process memory; it is cleared when the server stops. When uploads stop, the displayed frame may remain visible. The ESP32 picture firmware sends approximately one frame per second; the video firmware targets up to approximately ten, subject to capture and network speed. The stream has no audio and does not record video. Credentials and frames travel over unencrypted HTTP, so use these endpoints only on a trusted local network and do not expose them to the internet.
+
+
+## Location signup and invitations
+
+Email verification creates a personal location and assigns its owner the admin role.
+One valid invitation instead creates membership at the inviting location. With multiple
+invitations, sign in and choose one in Settings. Public signup grants location management.
+Existing platform administrators retain global account management after migration.
+
+| Method | Endpoint | Behavior |
+| --- | --- | --- |
+| POST | `/api/v1/locations/{location_id}/invitations` | Owner submits `{"email":"member@example.com"}`. The invitation expires in seven days. |
+| DELETE | `/api/v1/locations/{location_id}/invitations/{invite_id}` | Owner revokes a pending invitation. |
+| GET | `/api/v1/locations/invitations` | Shows the signed-in recipient's choices and which owned locations acceptance would remove. |
+| POST | `/api/v1/locations/invitations/{invite_id}/accept` | Join as a member. Refresh the session to pick up the new location. Returns 409 if an owned location requires transfer or archival. |
+
+## On-demand CCTV capture
+
+After migrating to `20261203_0016`, use this SQL to register a cloud camera. Replace
+the location UUID and Tuya device ID. The returned `id` is the camera ID for the API.
+
+```sql
+INSERT INTO cctv_cameras (location_id, name, tuya_device_id)
+VALUES ('<LOCATION_UUID>'::uuid, 'Front door', '<TUYA_DEVICE_ID>')
+RETURNING id, location_id;
+```
+
+Configure `TUYA_API_KEY`, `TUYA_API_ENDPOINT` and the location/device pair in
+`TUYA_LOCATION_DEVICES` as described in [device onboarding](../../docs/device-onboarding.md).
+With the owner's bearer token, POST to `/api/v1/locations/{location_id}/cctv/{id}/capture`.
+The response body is the JPEG.
+
+## Shopee Express tracking
+
+POST `{"resi_number":"SPXID123456789"}` to `/api/v1/tracking/binderbyte` with a bearer token.
+Omitting `courier` selects `spx`. The response includes `summary`, `detail`, and the provider's
+`history` array. Set `CEKRIR_BINDERBYTE_API_KEY` in the backend environment.

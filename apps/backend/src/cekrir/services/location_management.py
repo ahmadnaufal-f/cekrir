@@ -119,7 +119,9 @@ def add_camera(session: Session, location_id: UUID, admin_id: UUID, camera_id: s
 
 
 def assign_esp(session: Session, location_id: UUID, admin_id: UUID, device_id: str) -> None:
-    _owned_location(session, location_id, admin_id)
+    location = _owned_location(session, location_id, admin_id, for_update=True)
+    # An explicitly assigned ESP is configured hardware even before its first frame.
+    location.personal = False
     session.execute(
         insert(EspDevice)
         .values(location_id=location_id, device_id=device_id)

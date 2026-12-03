@@ -1,0 +1,23 @@
+info:
+  name: Capture CCTV image
+  type: http
+  seq: 12
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/locations/{{locationId}}/cctv/{{cctvId}}/capture"
+  headers:
+    - name: Authorization
+      value: "Bearer {{accessToken}}"
+    - name: Accept
+      value: image/jpeg
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Capture returns a JPEG image", function () {
+          expect(res.status).to.equal(200);
+          expect(res.getHeader("content-type")).to.match(/^image\/jpeg(?:\s*;|$)/i);
+        });
+docs:
+  content: Use the location owner's access token. Set locationId to the location UUID and cctvId to the CCTV record UUID returned by List CCTV cameras or the SQL INSERT. The backend must have the Tuya credentials and location-to-device mapping configured. A successful response contains the JPEG image. Capture may take up to a minute.
+  type: text/markdown
