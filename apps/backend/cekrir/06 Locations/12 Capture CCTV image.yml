@@ -19,5 +19,5 @@ runtime:
           expect(res.getHeader("content-type")).to.match(/^image\/jpeg(?:\s*;|$)/i);
         });
 docs:
-  content: Use the location owner's access token. Set locationId to the location UUID and cctvId to the CCTV record UUID returned by List CCTV cameras or the SQL INSERT. The backend must have the Tuya credentials and location-to-device mapping configured. A successful response contains the JPEG image. Capture may take up to a minute.
+  content: Use the location owner's access token. Set locationId and cctvId to the UUIDs from the CCTV registration response. The camera must have its stream URL, username, and password configured, and the backend must be able to reach the camera and run FFmpeg. A successful response contains the JPEG image.
   type: text/markdown

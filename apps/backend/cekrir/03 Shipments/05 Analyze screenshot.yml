@@ -1,0 +1,33 @@
+info:
+  name: Analyze package screenshot
+  type: http
+  seq: 5
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/shipments/analyze-screenshot"
+  headers:
+    - name: Authorization
+      value: "Bearer {{accessToken}}"
+    - name: Content-Type
+      value: image/png
+  body:
+    type: none
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Screenshot analysis returned package fields", function () {
+          expect(res.status).to.equal(200);
+          expect(res.body).to.have.property("resi_number");
+          expect(res.body).to.have.property("courier_service");
+          expect(res.body).to.have.property("sender_name");
+          expect(res.body).to.have.property("product_names").that.is.an("array");
+        });
+docs:
+  content: |-
+    Log in and set accessToken. In Body, choose Binary and select a screenshot.
+    The Content-Type header defaults to image/png; change it to image/jpeg or
+    image/webp when needed. The image must be at most 5 MiB and 20 megapixels.
+    The backend needs CEKRIR_OPENAI_API_KEY. Analysis contacts OpenAI and may
+    incur usage charges. The result is for review and does not create a package.
+  type: text/markdown

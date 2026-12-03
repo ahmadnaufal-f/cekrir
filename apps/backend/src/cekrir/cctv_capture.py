@@ -1,4 +1,4 @@
-"""One-shot RTSP capture for the local CCTV proof of concept."""
+"""Capture a JPEG from a CCTV stream using FFmpeg."""
 
 import subprocess
 from urllib.parse import quote, urlsplit, urlunsplit
@@ -9,17 +9,21 @@ class CaptureError(RuntimeError):
 
 
 def capture_jpeg(rtsp_url: str, username: str, password: str) -> bytes:
-    """Connect over RTSP/TCP and return one JPEG without logging credentials."""
+    """Return one JPEG without logging camera credentials."""
     try:
         parsed = urlsplit(rtsp_url)
-        if parsed.scheme != "rtsp" or not parsed.hostname or "@" in parsed.netloc:
+        if (
+            parsed.scheme not in {"rtsp", "rtmp", "rtmps"}
+            or not parsed.hostname
+            or "@" in parsed.netloc
+        ):
             raise ValueError
         if not username or not password:
             raise ValueError
         netloc = f"{quote(username, safe='')}:{quote(password, safe='')}@{parsed.netloc}"
         source = urlunsplit(parsed._replace(netloc=netloc))
     except ValueError as exc:
-        raise CaptureError("Set an RTSP URL and separate ONVIF username/password") from exc
+        raise CaptureError("Set a stream URL and separate username/password") from exc
 
     command = [
         "ffmpeg",
@@ -27,20 +31,22 @@ def capture_jpeg(rtsp_url: str, username: str, password: str) -> bytes:
         "-loglevel",
         "error",
         "-nostdin",
-        "-rtsp_transport",
-        "tcp",
-        "-timeout",
-        "10000000",
-        "-i",
-        source,
-        "-frames:v",
-        "1",
-        "-f",
-        "image2pipe",
-        "-vcodec",
-        "mjpeg",
-        "pipe:1",
     ]
+    if parsed.scheme == "rtsp":
+        command.extend(["-rtsp_transport", "tcp", "-timeout", "10000000"])
+    command.extend(
+        [
+            "-i",
+            source,
+            "-frames:v",
+            "1",
+            "-f",
+            "image2pipe",
+            "-vcodec",
+            "mjpeg",
+            "pipe:1",
+        ]
+    )
     try:
         result = subprocess.run(command, capture_output=True, timeout=15, check=False)
     except FileNotFoundError as exc:

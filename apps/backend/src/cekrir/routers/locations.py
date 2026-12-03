@@ -4,12 +4,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
 from sqlalchemy.orm import Session
 
+from cekrir.cctv_capture import CaptureError, capture_jpeg
 from cekrir.db.session import get_session
 from cekrir.dependencies import get_user_id
 from cekrir.middleware import RequirePermission
 from cekrir.schemas import LocationRead
 from cekrir.services import devices, invitations, location_management
-from cekrir.services.tuya_capture import TuyaCaptureError
 from cekrir.validation.auth import EmailInput
 from cekrir.validation.devices import CctvCreate, CctvRead, CctvUpdate
 from cekrir.validation.locations import LocationCreate
@@ -91,17 +91,19 @@ def capture_cctv(
         camera = devices._cctv_at_location(session, location_id, camera_id)
     except (devices.DeviceNotFound, location_management.LocationResourceNotFound) as exc:
         raise HTTPException(404, str(exc)) from exc
-    device_id = camera.tuya_device_id
-    if device_id not in request.app.state.settings.tuya_location_devices.get(location_id, ()):
-        raise HTTPException(409, "Camera has no authorized Tuya device")
-    session.close()
-    capturer = request.app.state.photo_capturer
-    if capturer is None:
-        raise HTTPException(503, "Camera capture is not configured")
     try:
-        jpeg = capturer.capture_jpeg(device_id)
-    except TuyaCaptureError as exc:
-        raise HTTPException(502, "Camera capture failed") from exc
+        stream_url, username, password = devices.camera_connection(
+            camera, request.app.state.settings
+        )
+    except devices.CameraConnectionUnavailable as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except devices.EncryptionNotConfigured as exc:
+        raise HTTPException(503, str(exc)) from exc
+    session.close()
+    try:
+        jpeg = capture_jpeg(stream_url, username, password)
+    except CaptureError as exc:
+        raise HTTPException(502, str(exc)) from exc
     return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
 

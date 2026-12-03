@@ -6,7 +6,7 @@ FROM postgres:17-alpine AS base
 
 # Apply available Alpine security updates when the image is built.
 RUN apk upgrade --no-cache \
-    && apk add --no-cache python3 ca-certificates libstdc++ libgcc \
+    && apk add --no-cache python3 ca-certificates libstdc++ libgcc ffmpeg \
     && addgroup -S cekrir \
     && adduser -S -D -H -G cekrir cekrir
 COPY --from=redis /usr/local/bin/redis-server /usr/local/bin/redis-server
@@ -40,6 +40,7 @@ ENV POSTGRES_USER=postgres \
 RUN postgres --version \
     && redis-server --version \
     && redis-cli --version \
+    && ffmpeg -version \
     && python -c "import alembic, bcrypt, cekrir.main, psycopg, redis, zxingcpp"
 
 # Retain the official PostgreSQL entrypoint and default. Compose overrides the
