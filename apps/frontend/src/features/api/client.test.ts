@@ -524,7 +524,7 @@ describe('shipments, errors and UI boundary', () => {
       status: 403,
     })
   })
-  it('mock registration allows member login; admin role changes preserve identity', async () => {
+  it('mock registration allows admin login; admin role changes preserve identity', async () => {
     const client = createApiMock()
     await client.auth.register({ ...credentials, full_name: 'Test' })
     expect(client.user()).toBeNull()
@@ -533,7 +533,7 @@ describe('shipments, errors and UI boundary', () => {
     ).rejects.toMatchObject({ status: 401 })
     await expect(client.auth.login(credentials)).resolves.toMatchObject({
       email: credentials.email,
-      role: 'member',
+      role: 'admin',
     })
     client.auth.logout()
     await client.auth.login({

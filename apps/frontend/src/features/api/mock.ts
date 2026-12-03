@@ -118,7 +118,7 @@ export function createApiMock({
           id,
           email: body.email,
           full_name: body.full_name,
-          role: 'member',
+          role: 'admin',
           is_active: true,
           created_at: new Date().toISOString(),
         }

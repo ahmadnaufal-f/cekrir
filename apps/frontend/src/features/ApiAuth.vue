@@ -9,7 +9,8 @@ const mode = ref<'login' | 'register' | 'resend'>('login')
 const modeCopy = {
   login: { title: 'Masuk', action: 'Masuk', description: '' },
   register: {
-    title: 'Buat akun anggota',
+    title:
+      props.services.mode === 'mock' ? 'Buat akun admin' : 'Buat akun anggota',
     action: 'Daftar',
     description:
       props.services.mode === 'mock'
