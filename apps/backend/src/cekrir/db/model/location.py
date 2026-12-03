@@ -48,6 +48,7 @@ class Location(Base):
     admin_role_code: Mapped[str] = mapped_column(
         String(24), nullable=False, server_default=text("'admin'")
     )
+    personal: Mapped[bool] = mapped_column(server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True, precision=3),
         nullable=False,

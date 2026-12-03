@@ -29,6 +29,8 @@ variables:
     value: ""
   - name: cameraId
     value: "test-camera"
+  - name: cctvId
+    value: ""
   - name: espDeviceId
     value: "test-esp-01"
   - name: shipmentId

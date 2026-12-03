@@ -40,7 +40,23 @@ export interface Page<T> {
   items: T[]
   nextOffset: number | null
 }
+export interface InvitationPreview {
+  invitations: {
+    id: string
+    location_id: string
+    location_name: string
+    inviter_email: string
+    expires_at: string
+  }[]
+  owned_locations: { id: string; name: string; can_remove: boolean }[]
+  memberships_to_replace: string[]
+}
 export interface ApiServices {
+  invitations?: {
+    list(): Promise<InvitationPreview>
+    create(email: string): Promise<void>
+    accept(id: string): Promise<void>
+  }
   mode: 'live' | 'mock'
   user(): User | null
   subscribe(listener: (user: User | null) => void): () => void

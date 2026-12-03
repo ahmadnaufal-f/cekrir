@@ -32,7 +32,7 @@ class TuyaCameraNotAvailable(Exception):
 
 
 def issue_esp_credential(session: Session, admin_id: UUID, location_id: UUID) -> dict:
-    _owned_location(session, location_id, admin_id)
+    _owned_location(session, location_id, admin_id, for_update=True)
     esp = session.scalar(
         select(EspDevice).where(EspDevice.location_id == location_id).with_for_update()
     )
@@ -134,6 +134,13 @@ def update_cctv(
 ) -> CctvCamera:
     _owned_location(session, location_id, admin_id, for_update=True)
     camera = _cctv_at_location(session, location_id, camera_id)
+    if (
+        "tuya_device_id" in payload.model_fields_set
+        and payload.tuya_device_id is None
+        and not camera.stream_url_encrypted
+        and payload.connection is None
+    ):
+        raise TuyaCameraNotAvailable("Configure a stream before unlinking this camera")
     camera.name = payload.name
     if "tuya_device_id" in payload.model_fields_set:
         _set_tuya_device(session, settings, camera, payload.tuya_device_id)
