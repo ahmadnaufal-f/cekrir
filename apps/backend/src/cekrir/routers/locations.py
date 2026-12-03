@@ -8,7 +8,9 @@ from cekrir.db.session import get_session
 from cekrir.dependencies import get_user_id
 from cekrir.middleware import RequirePermission
 from cekrir.schemas import LocationRead
-from cekrir.services import devices, location_management
+from cekrir.services import devices, invitations, location_management
+from cekrir.services.tuya_capture import TuyaCaptureError
+from cekrir.validation.auth import EmailInput
 from cekrir.validation.devices import CctvCreate, CctvRead, CctvUpdate
 from cekrir.validation.locations import LocationCreate
 
@@ -69,6 +71,38 @@ def get_cctv(
         return devices.list_cctv(session, admin_id, location_id)
     except location_management.LocationResourceNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{location_id}/cctv/{camera_id}/capture",
+    dependencies=[Depends(RequirePermission("locations:manage"))],
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}},
+)
+def capture_cctv(
+    location_id: UUID,
+    camera_id: UUID,
+    request: Request,
+    admin_id: UUID = Depends(get_user_id),
+    session: Session = Depends(get_session),
+):
+    try:
+        location_management._owned_location(session, location_id, admin_id)
+        camera = devices._cctv_at_location(session, location_id, camera_id)
+    except (devices.DeviceNotFound, location_management.LocationResourceNotFound) as exc:
+        raise HTTPException(404, str(exc)) from exc
+    device_id = camera.tuya_device_id
+    if device_id not in request.app.state.settings.tuya_location_devices.get(location_id, ()):
+        raise HTTPException(409, "Camera has no authorized Tuya device")
+    session.close()
+    capturer = request.app.state.photo_capturer
+    if capturer is None:
+        raise HTTPException(503, "Camera capture is not configured")
+    try:
+        jpeg = capturer.capture_jpeg(device_id)
+    except TuyaCaptureError as exc:
+        raise HTTPException(502, "Camera capture failed") from exc
+    return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
 
 @router.patch(
@@ -179,7 +213,10 @@ def remove_esp(
 
 @router.put(
     "/{location_id}/members/{user_id}",
-    dependencies=[Depends(RequirePermission("locations:manage"))],
+    dependencies=[
+        Depends(RequirePermission("locations:manage")),
+        Depends(RequirePermission("users:read")),
+    ],
 )
 def add_member(
     location_id: UUID,
@@ -245,3 +282,60 @@ def remove_camera(
     except location_management.LocationResourceNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {"detail": "Camera removed"}
+
+
+@router.post(
+    "/{location_id}/invitations",
+    status_code=201,
+    dependencies=[Depends(RequirePermission("locations:manage"))],
+)
+def invite_member(
+    location_id: UUID,
+    payload: EmailInput,
+    user_id: UUID = Depends(get_user_id),
+    session: Session = Depends(get_session),
+):
+    try:
+        return invitations.create(session, user_id, location_id, payload.email)
+    except location_management.LocationResourceNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except invitations.MoveBlocked as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.delete(
+    "/{location_id}/invitations/{invite_id}",
+    status_code=204,
+    dependencies=[Depends(RequirePermission("locations:manage"))],
+)
+def revoke_invitation(
+    location_id: UUID,
+    invite_id: UUID,
+    user_id: UUID = Depends(get_user_id),
+    session: Session = Depends(get_session),
+):
+    try:
+        invitations.revoke(session, user_id, location_id, invite_id)
+    except location_management.LocationResourceNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.get("/invitations", dependencies=[Depends(RequirePermission("shipments:read"))])
+def my_invitations(user_id: UUID = Depends(get_user_id), session: Session = Depends(get_session)):
+    return invitations.preview(session, user_id)
+
+
+@router.post(
+    "/invitations/{invite_id}/accept", dependencies=[Depends(RequirePermission("shipments:read"))]
+)
+def accept_invitation(
+    invite_id: UUID, user_id: UUID = Depends(get_user_id), session: Session = Depends(get_session)
+):
+    try:
+        location_id = invitations.accept(session, user_id, invite_id)
+        session.commit()
+        return {"role": "member", "location_id": location_id}
+    except invitations.InviteNotFound as exc:
+        raise HTTPException(404, "Invitation unavailable") from exc
+    except invitations.MoveBlocked as exc:
+        raise HTTPException(409, str(exc)) from exc

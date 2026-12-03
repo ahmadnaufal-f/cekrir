@@ -36,6 +36,7 @@ def test_payment_routes_require_auth_and_idempotency_key():
         email="person@example.com",
         full_name="Person",
         role="member",
+        platform_admin=False,
         role_id=uuid4(),
         is_active=True,
         email_verified_at=datetime.now(UTC),

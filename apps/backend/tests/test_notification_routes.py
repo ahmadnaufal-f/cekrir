@@ -12,7 +12,10 @@ def test_location_and_individual_email_routes_check_permissions_and_validation()
     app = create_app(settings=Settings(_env_file=None))
     app.dependency_overrides[get_session] = lambda: object()
     user_id, location_id = uuid4(), uuid4()
-    admin = {"id": str(user_id), "permissions": {"locations:manage", "notifications:send"}}
+    admin = {
+        "id": str(user_id),
+        "permissions": {"locations:manage", "notifications:send", "users:read"},
+    }
     member = {"id": str(uuid4()), "permissions": set()}
     with (
         patch("cekrir.middleware.role_permissions.authenticate_token") as authenticate,

@@ -88,6 +88,8 @@ def authenticate_token(token: str, settings: Settings, session_factory: sessionm
                 .where(RolePermission.role_id == user.role_id)
             )
         )
+        if not user.platform_admin:
+            permissions.difference_update({"users:read", "users:role:update", "detections:create"})
         return {
             "id": str(user.id),
             "email": user.email,
@@ -113,5 +115,6 @@ def ensure_bootstrap_admin(session_factory: sessionmaker[Session], settings: Set
                     role_record=repository.role_by_code("admin"),
                     email_verified_at=datetime.now(UTC),
                     is_active=True,
+                    platform_admin=True,
                 )
             )

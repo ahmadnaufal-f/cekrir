@@ -4,9 +4,8 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 
-class CredentialsInput(BaseModel):
+class EmailInput(BaseModel):
     email: str = Field(min_length=3, max_length=320)
-    password: str = Field(min_length=1, max_length=256)
 
     @field_validator("email", mode="before")
     @classmethod
@@ -17,6 +16,10 @@ class CredentialsInput(BaseModel):
                 raise ValueError("Enter a valid email address")
             return normalized
         return value
+
+
+class CredentialsInput(EmailInput):
+    password: str = Field(min_length=1, max_length=256)
 
 
 class RegisterInput(CredentialsInput):
