@@ -135,19 +135,10 @@ Existing platform administrators retain global account management after migratio
 
 ## On-demand CCTV capture
 
-After migrating to `20261203_0016`, use this SQL to register a cloud camera. Replace
-the location UUID and Tuya device ID. The returned `id` is the camera ID for the API.
-
-```sql
-INSERT INTO cctv_cameras (location_id, name, tuya_device_id)
-VALUES ('<LOCATION_UUID>'::uuid, 'Front door', '<TUYA_DEVICE_ID>')
-RETURNING id, location_id;
-```
-
-Configure `TUYA_API_KEY`, `TUYA_API_ENDPOINT` and the location/device pair in
-`TUYA_LOCATION_DEVICES` as described in [device onboarding](../../docs/device-onboarding.md).
-With the owner's bearer token, POST to `/api/v1/locations/{location_id}/cctv/{id}/capture`.
-The response body is the JPEG.
+For stream capture, register the camera with its stream URL, username and password using
+the CCTV registration endpoint. Configure `CEKRIR_CCTV_ENCRYPTION_KEY`, install FFmpeg,
+and ensure the backend can reach the camera. With the owner's bearer token, POST to
+`/api/v1/locations/{location_id}/cctv/{id}/capture`. The response body is the JPEG.
 
 ## Shopee Express tracking
 
