@@ -153,27 +153,46 @@ def test_expired_invite_does_not_override_personal_signup(api):
 
 
 def test_capture_and_tracking(api, monkeypatch):
+    from cryptography.fernet import Fernet
+    from pydantic import SecretStr
+
     client, signup = api
     owner, auth = signup()
     _, outsider = signup()
 
     device = uuid4().hex
+    key = Fernet.generate_key()
+    cipher = Fernet(key)
+    client.app.state.settings.cctv_encryption_key = SecretStr(key.decode())
     loc = UUID(owner["location_id"])
     with client.app.state.session_factory.begin() as session:
-        camera = CctvCamera(location_id=loc, name="Entry", tuya_device_id=device)
+        camera = CctvCamera(
+            location_id=loc,
+            name="Entry",
+            tuya_device_id=device,
+            stream_url_encrypted=cipher.encrypt(b"rtsp://camera.local/stream").decode(),
+            username_encrypted=cipher.encrypt(b"admin").decode(),
+            password_encrypted=cipher.encrypt(b"secret").decode(),
+        )
         session.add(camera)
         session.flush()
         path = f"/api/v1/locations/{loc}/cctv/{camera.id}/capture"
-    capturer = Mock()
-    capturer.capture_jpeg.return_value = b"jpeg"
-    client.app.state.photo_capturer = capturer
+        cloud_camera = CctvCamera(location_id=loc, name="Cloud only", tuya_device_id=uuid4().hex)
+        session.add(cloud_camera)
+        session.flush()
+        cloud_path = f"/api/v1/locations/{loc}/cctv/{cloud_camera.id}/capture"
+    capturer = Mock(return_value=b"jpeg")
+    monkeypatch.setattr("cekrir.routers.locations.capture_jpeg", capturer)
     assert client.post(path, headers=outsider).status_code == 404
+    assert client.post(cloud_path, headers=auth).status_code == 409
+    capturer.assert_not_called()
+    client.app.state.settings.cctv_encryption_key = SecretStr(Fernet.generate_key().decode())
     assert client.post(path, headers=auth).status_code == 409
-    capturer.capture_jpeg.assert_not_called()
-    client.app.state.settings.tuya_location_devices = {loc: {device}}
+    capturer.assert_not_called()
+    client.app.state.settings.cctv_encryption_key = SecretStr(key.decode())
     response = client.post(path, headers=auth)
     assert (response.content, response.headers["content-type"]) == (b"jpeg", "image/jpeg")
-    capturer.capture_jpeg.assert_called_once_with(device)
+    capturer.assert_called_once_with("rtsp://camera.local/stream", "admin", "secret")
     lookup = Mock(return_value={"summary": {}, "detail": {}, "history": [{"desc": "Delivered"}]})
     monkeypatch.setattr("cekrir.services.binderbyte.check_tracking", lookup)
     result = client.post(

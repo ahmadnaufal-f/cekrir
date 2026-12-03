@@ -5,7 +5,7 @@ import secrets
 from datetime import UTC, datetime
 from uuid import UUID
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -24,6 +24,10 @@ class DeviceAuthenticationFailed(Exception):
 
 
 class EncryptionNotConfigured(Exception):
+    pass
+
+
+class CameraConnectionUnavailable(Exception):
     pass
 
 
@@ -75,6 +79,17 @@ def _set_cctv_connection(camera: CctvCamera, settings: Settings, payload: CctvCo
     camera.password_encrypted = cipher.encrypt(
         payload.password.get_secret_value().encode()
     ).decode()
+
+
+def camera_connection(camera: CctvCamera, settings: Settings) -> tuple[str, str, str]:
+    values = (camera.stream_url_encrypted, camera.username_encrypted, camera.password_encrypted)
+    if any(value is None for value in values):
+        raise CameraConnectionUnavailable("Camera stream credentials are not configured")
+    cipher = _cipher(settings)
+    try:
+        return tuple(cipher.decrypt(value.encode()).decode() for value in values)
+    except (InvalidToken, UnicodeError, ValueError) as exc:
+        raise CameraConnectionUnavailable("Camera stream credentials cannot be decrypted") from exc
 
 
 def _set_tuya_device(
