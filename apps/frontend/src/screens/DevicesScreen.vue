@@ -7,7 +7,6 @@ import TabSelector from '../components/TabSelector.vue'
 import DeviceCard from '../components/DeviceCard.vue'
 import DeviceRegistrationDialog from '../components/DeviceRegistrationDialog.vue'
 import DeviceManagementDialog from '../components/DeviceManagementDialog.vue'
-import PageHeader from '../components/PageHeader.vue'
 import { adminCopy } from '../lib/admin-copy'
 import { deviceGuideCopy } from '../lib/device-guide-copy'
 import {
@@ -46,6 +45,8 @@ type DeviceDialog =
 
 const categories: readonly DeviceCategory[] = ['esp32', 'bardi']
 const copy = adminCopy.devices
+const deviceArt = new URL('../assets/dashboard/perangkat.webp', import.meta.url)
+  .href
 const esp32SourceHref = configuredReference(esp32SetupContent, 'source')
 const inventory = shallowRef<DeviceInventory | null>(null)
 const inventoryState = shallowRef<'loading' | 'ready' | 'error'>('loading')
@@ -316,10 +317,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="devices-screen" aria-labelledby="devices-title">
-    <PageHeader :title="copy.title" title-id="devices-title">
-      <p>{{ copy.intro }}</p>
-    </PageHeader>
+  <section class="devices-screen">
     <p v-if="!isAdmin" class="banner banner--error" role="alert">
       {{ adminCopy.common.adminOnly }}
     </p>
@@ -349,15 +347,7 @@ onUnmounted(() => {
         :label="copy.tabLabel"
         @update:model-value="chooseCategory"
       />
-      <p v-if="services" class="devices-screen__status-note content-inset">
-        {{
-          services.mode === 'mock'
-            ? 'Mode demo. Perangkat dan pengaturannya disimulasikan.'
-            : ''
-        }}
-        {{ copy.setupStatusNote }}
-      </p>
-      <p v-else class="banner">
+      <p v-if="!services" class="banner">
         {{ deviceGuideCopy.common.registrationUnavailable }}
       </p>
       <p v-if="errorMessage" class="banner banner--error" role="alert">
@@ -377,21 +367,6 @@ onUnmounted(() => {
         :aria-busy="!!services && inventoryState === 'loading'"
         tabindex="0"
       >
-        <header class="device-panel__heading content-inset">
-          <h2>
-            {{
-              panelCategory === 'esp32' ? copy.esp32Title : copy.camerasTitle
-            }}
-          </h2>
-          <AppIcon :name="panelCategory === 'esp32' ? 'device' : 'camera'" />
-        </header>
-        <p v-if="services" class="device-panel__description content-inset">
-          {{
-            panelCategory === 'esp32'
-              ? esp32Description
-              : copy.camerasDescription
-          }}
-        </p>
         <p
           v-if="services && inventoryState === 'loading'"
           class="device-panel__state"
@@ -420,6 +395,9 @@ onUnmounted(() => {
                 <DeviceCard
                   :id="inventory.esp32.id"
                   :name="inventory.esp32.name"
+                  :image="deviceArt"
+                  image-alt=""
+                  compact
                   :description="copy.esp32Registered"
                   :edit-label="copy.editEsp32"
                   :busy="selecting"
@@ -444,6 +422,8 @@ onUnmounted(() => {
                 <DeviceCard
                   :id="camera.id"
                   :name="camera.name"
+                  camera-icon
+                  compact
                   :description="
                     camera.configurationState === 'configured'
                       ? copy.cameraConfigured
@@ -536,22 +516,36 @@ onUnmounted(() => {
           >
             <AppIcon name="external" />{{ deviceGuideCopy.esp32.sourceLink }}
           </a>
-          <button
-            v-if="inventory && (panelCategory === 'bardi' || !inventory.esp32)"
-            class="button button--primary"
-            type="button"
-            :disabled="selecting"
-            @click="openRegistration(panelCategory)"
-          >
-            <AppIcon name="plus" />{{ copy.registerDevice }}
-          </button>
         </div>
+        <button
+          v-if="inventory && (panelCategory === 'bardi' || !inventory.esp32)"
+          class="device-add"
+          type="button"
+          :aria-label="copy.registerDevice"
+          :title="copy.registerDevice"
+          :disabled="selecting || inventoryState !== 'ready'"
+          @click="openRegistration(panelCategory)"
+        >
+          <AppIcon name="plus" />
+        </button>
         <EspFirmwareGenerator
           v-if="panelCategory === 'esp32' && inventory?.esp32 && deviceKey"
           :device-id="inventory.esp32.id"
           :device-key="deviceKey"
         />
       </section>
+      <details v-if="services" class="device-help">
+        <summary>Informasi perangkat</summary>
+        <p v-if="services.mode === 'mock'">
+          Perangkat dan pengaturannya disimulasikan.
+        </p>
+        <p>{{ copy.setupStatusNote }}</p>
+        <p>
+          {{
+            category === 'esp32' ? esp32Description : copy.camerasDescription
+          }}
+        </p>
+      </details>
       <DeviceRegistrationDialog
         v-if="
           services &&
@@ -592,7 +586,18 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.device-help {
+  margin-block: 18px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.device-help summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
 .devices-screen {
+  position: relative;
+  min-height: 70vh;
   padding-bottom: 64px;
   color: #233d37;
 }
@@ -638,6 +643,29 @@ onUnmounted(() => {
   color: #53675a;
   font-size: 0.8125rem;
   line-height: 1.6;
+}
+.devices-screen :deep(.tab-selector) {
+  margin-bottom: 22px;
+}
+.devices-screen :deep(.tab-selector__list) {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #dedfd2;
+  border-radius: 16px;
+  background: #fffdf7;
+}
+.devices-screen :deep(.tab-selector__tab) {
+  flex: 1 1 50%;
+  min-height: 46px;
+  border: 0;
+  border-radius: 14px;
+  color: #075b43;
+  font-weight: 700;
+}
+.devices-screen :deep(.tab-selector__tab--selected) {
+  background: #08794f;
+  color: white;
 }
 .device-panel {
   min-width: 0;
@@ -709,10 +737,34 @@ onUnmounted(() => {
 }
 .device-list {
   display: grid;
-  gap: 12px;
-  margin: 24px 0 0;
+  gap: 10px;
+  margin: 16px 0 0;
   padding: 0;
   list-style: none;
+}
+.device-add {
+  position: fixed;
+  z-index: 4;
+  right: max(24px, calc((100vw - 520px) / 2));
+  bottom: 88px;
+  display: grid;
+  width: 60px;
+  height: 60px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #08794f;
+  color: white;
+  box-shadow: 0 5px 14px #173d2e33;
+  cursor: pointer;
+}
+.device-add .app-icon {
+  width: 28px;
+  height: 28px;
+}
+.device-add:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
 .camera-verification {
   max-width: 100%;

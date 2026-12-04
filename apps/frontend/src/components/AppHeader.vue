@@ -8,7 +8,7 @@ const brandIcon = import.meta.env.BASE_URL + 'cekrir-icon.webp'
 
 defineProps<{
   signedIn: boolean
-  accountCurrent: boolean
+  sectionTitle: string
   modeLabel: string
   menuOpen: boolean
 }>()
@@ -35,11 +35,11 @@ onUnmounted(() => {
     :class="{
       'sticky-header': signedIn,
       'site-header--floating': signedIn && scrolled,
-      'site-header--settings': accountCurrent,
+      'site-header--section': sectionTitle,
     }"
   >
     <BackButton
-      v-if="accountCurrent"
+      v-if="sectionTitle"
       class="site-header__back"
       @click="emit('back')"
     />
@@ -64,6 +64,7 @@ onUnmounted(() => {
       <img class="brand__icon" :src="brandIcon" width="28" height="28" alt="" />
       <span>cekrir<span class="brand__dot">.</span></span>
     </RouterLink>
+    <h1 v-if="sectionTitle">{{ sectionTitle }}</h1>
     <p v-if="!signedIn" class="mode-label site-header__mode">{{ modeLabel }}</p>
   </header>
 </template>
@@ -78,8 +79,20 @@ onUnmounted(() => {
   padding-block: var(--app-header-padding);
   pointer-events: none;
 }
-.site-header--settings.site-header--floating {
-  background: #f6f7f2;
+.site-header--section {
+  justify-content: flex-start;
+  gap: 6px;
+  background: #fffdf4;
+}
+.site-header--section h1 {
+  margin: 0;
+  font-size: 1.3rem;
+  letter-spacing: -0.025em;
+}
+.site-header--section .site-header__back {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 .brand,
 .site-header__menu {

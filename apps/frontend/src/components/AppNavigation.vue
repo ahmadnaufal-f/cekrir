@@ -142,14 +142,14 @@ watch(
   flex-direction: column;
   height: 100%;
   overflow-y: auto;
-  padding: 32px clamp(20px, 5vw, 36px) 28px;
+  padding: 20px clamp(16px, 5vw, 28px);
 }
 .app-navigation__brand {
   display: flex;
   align-items: center;
-  gap: 16px;
-  min-height: 96px;
-  margin-bottom: 66px;
+  gap: 12px;
+  min-height: 72px;
+  margin-bottom: 20px;
   color: #12603f;
   font-family: 'Manrope', sans-serif;
   font-size: clamp(28px, 7vw, 36px);
@@ -168,13 +168,14 @@ watch(
 }
 .app-navigation__links {
   display: grid;
-  gap: 18px;
+  gap: 4px;
+  padding-bottom: 16px;
 }
 .app-navigation__link {
   display: flex;
   align-items: center;
-  gap: 20px;
-  min-height: 70px;
+  gap: 12px;
+  min-height: 52px;
   padding: 8px 4px;
   border: 0;
   border-radius: 12px;
@@ -197,9 +198,9 @@ watch(
 }
 .app-navigation__bottom {
   display: grid;
-  gap: 14px;
+  gap: 4px;
   margin-top: auto;
-  padding-top: 32px;
+  padding-top: 12px;
   border-top: 1px solid #c8c89f;
 }
 @media (hover: hover) and (pointer: fine) {
@@ -209,7 +210,7 @@ watch(
 }
 @media (max-height: 600px) {
   .app-navigation__brand {
-    margin-bottom: 24px;
+    margin-bottom: 12px;
   }
   .app-navigation__content {
     padding-block: 16px;

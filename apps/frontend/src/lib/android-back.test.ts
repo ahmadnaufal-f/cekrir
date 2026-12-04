@@ -31,6 +31,7 @@ async function setupRouter() {
       { path: '/shipments/:id', name: 'shipment-detail', component: {} },
       { path: '/settings', name: 'settings', component: {} },
       { path: '/devices', name: 'devices', component: {} },
+      { path: '/members', name: 'members', component: {} },
       {
         path: '/devices/setup/esp32',
         component: {},
@@ -70,6 +71,8 @@ describe('Android Back', () => {
   it.each([
     ['/shipments/123', 'shipments'],
     ['/settings', 'shipments'],
+    ['/devices', 'shipments'],
+    ['/members', 'shipments'],
     ['/devices/setup/esp32', 'devices'],
   ])('returns from a direct entry at %s to %s', async (path, parent) => {
     const { router } = await setupRouter()

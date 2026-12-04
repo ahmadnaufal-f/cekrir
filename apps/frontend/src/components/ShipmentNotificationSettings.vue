@@ -79,11 +79,17 @@ onUnmounted(resetTest)
 
 <template>
   <section
-    class="panel shipment-notification-settings"
+    class="shipment-notification-settings"
     aria-labelledby="shipment-notifications-title"
   >
     <div class="shipment-notification-settings__row">
-      <div>
+      <span class="shipment-notification-settings__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+          <path d="M19 3v3m3-1-2 2" />
+        </svg>
+      </span>
+      <div class="shipment-notification-settings__copy">
         <h2 id="shipment-notifications-title">Notifikasi paket</h2>
         <p id="shipment-notifications-description" class="supporting">
           {{
@@ -134,31 +140,72 @@ onUnmounted(resetTest)
 <style scoped>
 .shipment-notification-settings {
   display: grid;
-  gap: 16px;
+  gap: 10px;
+  padding: 8px 4px 14px;
+  border-bottom: 1px solid #dfe3d8;
 }
 
 .shipment-notification-settings__row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
+}
+
+.shipment-notification-settings__icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  color: #08744d;
+}
+
+.shipment-notification-settings__icon svg {
+  width: 29px;
+  height: 29px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.shipment-notification-settings__copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.shipment-notification-settings h2 {
+  margin: 0;
+  color: #07563c;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.shipment-notification-settings__copy p {
+  margin: 3px 0 0;
+  color: #59665e;
+  font-size: 0.78rem;
+  line-height: 1.4;
 }
 
 .shipment-notification-settings__switch {
   display: grid;
-  width: 48px;
+  width: 60px;
+  min-height: 44px;
   flex: none;
   place-items: center;
-  padding: 0;
+  padding: 8px 2px;
   border: 0;
   border-radius: 8px;
   background: transparent;
+  cursor: pointer;
 }
 
 .shipment-notification-settings__switch span {
   display: flex;
-  width: 46px;
-  height: 26px;
+  width: 52px;
+  height: 30px;
   align-items: center;
   padding: 3px;
   border-radius: 999px;
@@ -166,8 +213,8 @@ onUnmounted(resetTest)
 }
 
 .shipment-notification-settings__switch span::before {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: #fffefa;
   content: '';
@@ -178,13 +225,23 @@ onUnmounted(resetTest)
 }
 
 .shipment-notification-settings__switch[aria-checked='true'] span::before {
-  transform: translateX(20px);
+  transform: translateX(22px);
 }
 
 .shipment-notification-settings__test {
   display: grid;
   justify-items: start;
   gap: 6px;
+}
+
+.shipment-notification-settings__switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.shipment-notification-settings__switch:focus-visible,
+.shipment-notification-settings__test button:focus-visible {
+  outline: 3px solid var(--focus-ring, #15805a);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: no-preference) {

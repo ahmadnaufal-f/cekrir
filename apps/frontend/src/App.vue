@@ -47,7 +47,18 @@ const modeLabel = computed(() =>
   services.mode === 'mock' ? 'Demo · data simulasi' : 'Mode live',
 )
 const onShipmentList = computed(() => route.name === 'shipments')
-const inSettings = computed(() => route.name === 'settings')
+const sectionTitle = computed(() => {
+  switch (route.name) {
+    case 'settings':
+      return 'Pengaturan'
+    case 'devices':
+      return 'Perangkat'
+    case 'members':
+      return 'Anggota'
+    default:
+      return ''
+  }
+})
 const locationId = computed(() => (user.value ? services.locationId?.() : null))
 const introKey = computed(() =>
   user.value && onShipmentList.value
@@ -120,9 +131,7 @@ const inFocusedPage = computed(
       route.name === 'installation-order' ||
       (isAdmin.value && !!guideKind.value)),
 )
-const showNavigation = computed(
-  () => !!user.value && !inSettings.value && !inFocusedPage.value,
-)
+const showNavigation = computed(() => !!user.value && onShipmentList.value)
 const deviceServices = computed(
   () =>
     services.devices && {
@@ -138,8 +147,13 @@ function leaveDeviceGuide(register = false) {
   registrationRequest.value = register ? (guideKind.value ?? null) : null
   void router.push({ name: 'devices' })
 }
-function backFromSettings() {
-  if (router.options.history.state.settingsOpenedInApp) router.back()
+function backFromSection() {
+  if (
+    router.options.history.state.back === '/shipments' ||
+    (route.name === 'settings' &&
+      router.options.history.state.settingsOpenedInApp)
+  )
+    router.back()
   else void router.replace({ name: 'shipments' })
 }
 function backFromInstallation() {
@@ -423,7 +437,9 @@ onUnmounted(() => {
             'app-shell': true,
             'api-shell': true,
             'api-shell--auth': !user,
-            'api-shell--dashboard': onShipmentList && user,
+            'api-shell--dashboard':
+              user &&
+              (onShipmentList || sectionTitle || route.name === 'shipment-detail'),
           }
     "
   >
@@ -436,10 +452,10 @@ onUnmounted(() => {
         v-if="!inFocusedPage"
         :key="user?.id ?? 'signed-out'"
         :signed-in="!!user"
-        :account-current="inSettings"
+        :section-title="sectionTitle"
         :mode-label="modeLabel"
         :menu-open="drawerOpen"
-        @back="backFromSettings"
+        @back="backFromSection"
         @menu="drawerOpen = true"
       />
       <p v-if="notice" class="banner" role="status">{{ notice }}</p>

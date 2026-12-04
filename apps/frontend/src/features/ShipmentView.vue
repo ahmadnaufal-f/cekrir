@@ -9,7 +9,6 @@ import DeliveryCard from '../components/DeliveryCard.vue'
 import DeliveryCardSkeleton from '../components/DeliveryCardSkeleton.vue'
 import DeliverySummaryCard from '../components/DeliverySummaryCard.vue'
 import EmptyState from '../components/EmptyState.vue'
-import PageHeader from '../components/PageHeader.vue'
 import PullToRefresh from '../components/PullToRefresh.vue'
 import RefreshButton from '../components/RefreshButton.vue'
 import SearchInput from '../components/SearchInput.vue'
@@ -22,6 +21,7 @@ import { ServiceError } from '../services/contracts'
 import type { DeliveryTotals } from '../types/app'
 import AddPackageDialog from './AddPackageDialog.vue'
 import { courierName } from './package-draft'
+import parcelArt from '../assets/dashboard/riri-delivery.webp'
 const props = defineProps<{
   services: ApiServices
   user: User
@@ -229,25 +229,18 @@ onUnmounted(() => {
     :aria-labelledby="id ? 'shipments-title' : undefined"
     :aria-label="id ? undefined : 'Paket'"
   >
-    <div v-if="id" class="sticky-header focused-page__back">
-      <BackButton label="Kembali ke semua paket" @click="emit('back')" />
-    </div>
     <div :key="id ?? undefined" :class="{ 'focused-page__content': id }">
-      <PageHeader
-        v-if="id"
-        class="focused-page__heading"
-        title="Detail paket"
-        title-id="shipments-title"
-      >
-        <template #actions>
+      <header v-if="id" class="shipment-detail-header">
+        <BackButton label="Kembali ke semua paket" @click="emit('back')" />
+        <h1 id="shipments-title">Detail paket</h1>
+        <div class="shipment-detail-header__action">
           <RefreshButton
             :loading="busy"
             :disabled="busy || mutation"
             @click="refresh"
           />
-        </template>
-        <p>Catatan menampilkan data pelacakan terakhir yang tersimpan.</p>
-      </PageHeader>
+        </div>
+      </header>
       <AddPackageDialog
         v-if="!id && addingPackage"
         :analyze-screenshot="services.shipments.analyzeScreenshot"
@@ -264,78 +257,124 @@ onUnmounted(() => {
         Memuat paket…
       </p>
       <template v-if="id">
-        <article v-if="selected" class="panel api-detail">
-          <div class="shipment-detail-intro">
-            <div class="shipment-detail-intro__copy">
-              <p class="eyebrow">
-                {{ courierName(selected.courier) }} ·
-                {{ statusLabels[selected.status] }}
+        <article v-if="selected" class="shipment-detail">
+          <section class="shipment-detail__hero" aria-label="Status paket">
+            <div class="shipment-detail__identity">
+              <p class="shipment-detail__number">{{ selected.resi_number }}</p>
+              <p class="shipment-detail__courier">
+                {{ courierName(selected.courier) }}
               </p>
-              <h2>{{ selected.resi_number }}</h2>
-              <p>{{ selected.summary }}</p>
+              <p
+                class="shipment-detail__status"
+                :class="`shipment-detail__status--${selected.status}`"
+              >
+                <span aria-hidden="true"></span
+                >{{ statusLabels[selected.status] }}
+              </p>
             </div>
             <img
-              v-if="selectedIllustration"
-              class="shipment-detail-intro__image"
-              v-bind="selectedIllustration"
+              v-bind="selectedIllustration ?? { src: parcelArt }"
               alt=""
+              class="shipment-detail__art"
             />
-          </div>
+          </section>
+          <p class="shipment-detail__summary">{{ selected.summary }}</p>
           <p v-if="selected.provider === 'demo'" class="banner">
             Pelacakan demo — contoh data, bukan hasil kurir langsung.
           </p>
           <section
-            v-if="selected.sender_name || selected.product_names?.length"
+            class="shipment-detail__timeline"
+            aria-labelledby="shipment-history-title"
           >
-            <h3>Detail pesanan</h3>
-            <dl class="api-facts">
-              <div v-if="selected.sender_name">
-                <dt>Nama pengirim</dt>
-                <dd>{{ selected.sender_name }}</dd>
-              </div>
-              <div v-if="selected.product_names?.length">
-                <dt>Nama produk</dt>
-                <dd>
-                  <ul class="package-product-list">
-                    <li
-                      v-for="(name, index) in selected.product_names"
-                      :key="index"
-                    >
-                      {{ name }}
-                    </li>
-                  </ul>
-                </dd>
-              </div>
-            </dl>
+            <h2 id="shipment-history-title">Riwayat pelacakan</h2>
+            <p v-if="!selected.history.length" class="supporting">
+              Belum ada riwayat pelacakan.
+            </p>
+            <ol v-else class="shipment-timeline">
+              <li v-for="(event, index) in selected.history" :key="index">
+                <span
+                  class="shipment-timeline__marker"
+                  aria-hidden="true"
+                ></span>
+                <div>
+                  <p class="shipment-timeline__title">
+                    {{ event.description }}
+                  </p>
+                  <time>{{ formatTime(event.occurred_at) }}</time>
+                  <p v-if="event.location" class="supporting">
+                    {{ event.location }}
+                  </p>
+                </div>
+              </li>
+            </ol>
           </section>
-          <dl class="api-facts">
-            <div>
-              <dt>Sumber</dt>
-              <dd>{{ selected.source === 'camera' ? 'Kamera' : 'Manual' }}</dd>
+          <details class="shipment-detail__disclosure">
+            <summary>
+              <img
+                src="../assets/dashboard/parcel.webp"
+                width="26"
+                height="26"
+                alt=""
+              />
+              Informasi paket <AppIcon class="disclosure-arrow" name="next" />
+            </summary>
+            <div class="shipment-detail__information">
+              <section
+                v-if="selected.sender_name || selected.product_names?.length"
+              >
+                <h3>Detail pesanan</h3>
+                <dl class="api-facts">
+                  <div v-if="selected.sender_name">
+                    <dt>Nama pengirim</dt>
+                    <dd>{{ selected.sender_name }}</dd>
+                  </div>
+                  <div v-if="selected.product_names?.length">
+                    <dt>Nama produk</dt>
+                    <dd>
+                      <ul class="package-product-list">
+                        <li
+                          v-for="(name, index) in selected.product_names"
+                          :key="index"
+                        >
+                          {{ name }}
+                        </li>
+                      </ul>
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+              <dl class="api-facts">
+                <div>
+                  <dt>Sumber</dt>
+                  <dd>
+                    {{ selected.source === 'camera' ? 'Kamera' : 'Manual' }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Ditambahkan</dt>
+                  <dd>{{ formatTime(selected.created_at) }}</dd>
+                </div>
+                <div>
+                  <dt>Deteksi terakhir</dt>
+                  <dd>
+                    {{
+                      selected.last_detected_at
+                        ? formatTime(selected.last_detected_at)
+                        : 'Belum ada'
+                    }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Pelacakan diperiksa</dt>
+                  <dd>{{ formatTime(selected.checked_at) }}</dd>
+                </div>
+                <div>
+                  <dt>Penyedia</dt>
+                  <dd>{{ selected.provider }}</dd>
+                </div>
+              </dl>
             </div>
-            <div>
-              <dt>Ditambahkan</dt>
-              <dd>{{ formatTime(selected.created_at) }}</dd>
-            </div>
-            <div>
-              <dt>Deteksi terakhir</dt>
-              <dd>
-                {{
-                  selected.last_detected_at
-                    ? formatTime(selected.last_detected_at)
-                    : 'Belum ada'
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>Pelacakan diperiksa</dt>
-              <dd>{{ formatTime(selected.checked_at) }}</dd>
-            </div>
-            <div>
-              <dt>Penyedia</dt>
-              <dd>{{ selected.provider }}</dd>
-            </div>
-          </dl>
+          </details>
           <div v-if="user.role === 'admin'" class="shipment-tracking">
             <button
               class="button button--primary"
@@ -350,17 +389,6 @@ onUnmounted(() => {
               {{ trackingUpdated ? 'Pemeriksaan pelacakan selesai.' : '' }}
             </p>
           </div>
-          <h3>Riwayat pelacakan</h3>
-          <p v-if="!selected.history.length">Belum ada riwayat pelacakan.</p>
-          <ol class="api-history">
-            <li v-for="(event, index) in selected.history" :key="index">
-              <time>{{ formatTime(event.occurred_at) }}</time>
-              <p>{{ event.description }}</p>
-              <p v-if="event.location" class="supporting">
-                {{ event.location }}
-              </p>
-            </li>
-          </ol>
         </article>
         <p v-else-if="!loading && !error" class="banner shipment-notice">
           Paket tidak ditemukan dalam daftar yang tersedia.
@@ -465,26 +493,180 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.shipment-detail-intro {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 24px;
-}
-
-.shipment-detail-intro__copy {
-  flex: 1 1 240px;
+.shipment-detail-header {
+  position: relative;
   display: grid;
-  gap: 8px;
-  min-width: 0;
-  overflow-wrap: anywhere;
+  grid-template-columns: 48px 1fr 48px;
+  align-items: center;
+  gap: 12px;
+  max-width: 680px;
+  margin: 0 auto 1rem;
+  padding: 8px 0;
+  color: #064b36;
 }
 
-.shipment-detail-intro__image {
-  display: block;
-  width: min(100%, 224px);
-  height: auto;
-  margin-inline: auto;
+.shipment-detail-header h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 750;
+}
+
+.shipment-detail-header__action {
+  justify-self: end;
+}
+
+.shipment-detail {
+  display: grid;
+  gap: 20px;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 0 0 calc(2rem + env(safe-area-inset-bottom, 0px));
+}
+
+.shipment-detail__hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(110px, 38%);
+  align-items: center;
+  min-height: 170px;
+  padding: 12px 8px;
+  border-bottom: 1px solid #dce3d5;
+}
+
+.shipment-detail__identity {
+  min-width: 0;
+}
+.shipment-detail__number {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #064b36;
+  font-size: clamp(1.4rem, 6vw, 2rem);
+  font-weight: 800;
+}
+.shipment-detail__courier {
+  margin: 4px 0 8px;
+  color: #69756c;
+}
+.shipment-detail__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #438b10;
+  font-weight: 700;
+}
+.shipment-detail__status span {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+.shipment-detail__status--pending {
+  color: #9a7010;
+}
+.shipment-detail__status--exception {
+  color: #b4432f;
+}
+.shipment-detail__status--delivered {
+  color: #438b10;
+}
+.shipment-detail__art {
+  width: 100%;
+  max-height: 150px;
+  object-fit: contain;
+}
+.shipment-detail__summary {
+  margin: 0;
+  color: #53675a;
+}
+.shipment-detail__timeline h2 {
+  margin: 0 0 16px;
+  color: #064b36;
+  font-size: 1.2rem;
+}
+.shipment-timeline {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shipment-timeline li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 12px;
+  min-height: 70px;
+  padding-bottom: 16px;
+}
+.shipment-timeline li:not(:last-child)::after {
+  position: absolute;
+  top: 18px;
+  bottom: 0;
+  left: 8px;
+  width: 2px;
+  background: #b9d995;
+  content: '';
+}
+.shipment-timeline__marker {
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 2px solid #68ac18;
+  border-radius: 50%;
+  background: #fffefa;
+}
+.shipment-timeline li:first-child .shipment-timeline__marker {
+  background: #68ac18;
+}
+.shipment-timeline__title {
+  margin: 0 0 2px;
+  color: #064b36;
+  font-weight: 700;
+}
+.shipment-timeline time {
+  color: #53675a;
+  font-size: 0.875rem;
+}
+.shipment-timeline .supporting {
+  margin: 3px 0 0;
+}
+.shipment-detail__disclosure {
+  overflow: hidden;
+  border: 1px solid #e2e1d5;
+  border-radius: 18px;
+  background: #fffefa;
+}
+.shipment-detail__disclosure summary {
+  display: flex;
+  min-height: 58px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  color: #064b36;
+  font-weight: 750;
+  cursor: pointer;
+}
+.shipment-detail__disclosure summary::marker {
+  color: #064b36;
+}
+.disclosure-arrow {
+  margin-inline-start: auto;
+}
+.shipment-detail__disclosure[open] .disclosure-arrow {
+  transform: rotate(90deg);
+}
+.shipment-detail__information {
+  padding: 0 18px 16px;
+}
+.shipment-detail__information h3 {
+  margin: 12px 0;
+  color: #064b36;
+}
+.shipment-detail__information .api-facts {
+  grid-template-columns: 1fr;
+  gap: 12px;
 }
 
 .package-product-list {
@@ -499,6 +681,10 @@ onUnmounted(() => {
 .shipment-tracking {
   display: grid;
   gap: 6px;
+}
+
+.shipment-tracking .button {
+  width: 100%;
 }
 
 .shipment-tracking__status {
@@ -612,6 +798,16 @@ onUnmounted(() => {
 .shipment-actions__add:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
+}
+
+@media (max-width: 680px) {
+  .shipment-detail-header,
+  .shipment-detail {
+    margin-inline: var(--page-inline, 16px);
+  }
+  .shipment-detail__hero {
+    min-height: 150px;
+  }
 }
 
 @media (min-width: 720px) {
