@@ -3,8 +3,10 @@ import { computed, shallowRef, watch } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
 import BackButton from '../components/BackButton.vue'
 import DeviceSetupGuide from '../components/DeviceSetupGuide.vue'
-import PageHeader from '../components/PageHeader.vue'
-import SetupStepCarousel from '../components/SetupStepCarousel.vue'
+import SetupSteps from '../components/SetupSteps.vue'
+import ririSummary from '../assets/dashboard/riri-summary.webp'
+import perangkat from '../assets/dashboard/perangkat.webp'
+import cameraPhoto from '../assets/device-setup/courier-camera-position.png'
 import { adminCopy } from '../lib/admin-copy'
 import { deviceGuideCopy } from '../lib/device-guide-copy'
 import {
@@ -37,8 +39,7 @@ const showRegister = computed(
   () =>
     props.kind === 'esp32' &&
     !!props.devices &&
-    registrationState.value === 'empty' &&
-    activeStep.value === copy.value.steps.length - 1,
+    registrationState.value === 'empty',
 )
 const subtitle = computed(() => {
   if (!props.devices) return deviceGuideCopy.common.registrationUnavailable
@@ -80,30 +81,40 @@ watch(
 </script>
 
 <template>
-  <section
-    class="device-setup-screen focused-page"
-    :aria-labelledby="`${kind}-setup-title`"
-  >
-    <div class="sticky-header focused-page__back">
+  <section class="device-setup-screen" :aria-labelledby="`${kind}-setup-title`">
+    <header class="guide-heading">
       <BackButton label="Kembali ke perangkat" @click="emit('back')" />
-    </div>
-    <div class="focused-page__content">
-      <PageHeader
-        class="focused-page__heading"
-        :title="copy.title"
-        :title-id="`${kind}-setup-title`"
-      >
-        <p>{{ subtitle }}</p>
-        <p v-if="kind === 'esp32'" class="device-setup-screen__disclaimer">
-          {{ deviceGuideCopy.common.illustrationDisclaimer }}
-        </p>
-      </PageHeader>
+      <h1 :id="`${kind}-setup-title`">
+        {{ kind === 'esp32' ? 'Panduan ESP32' : 'Panduan kamera' }}
+      </h1>
+    </header>
+    <div>
+      <div class="device-setup-screen__hero" aria-hidden="true">
+        <img :src="ririSummary" alt="" />
+        <img :src="kind === 'esp32' ? perangkat : cameraPhoto" alt="" />
+      </div>
 
-      <SetupStepCarousel
+      <p class="guide-summary">{{ subtitle }}</p>
+      <SetupSteps
         v-model:active-index="activeStep"
         :label="copy.title"
         :steps="copy.steps"
-      />
+        ><template #default="{ index }">
+          <div
+            v-if="showRegister && index === 0"
+            class="device-setup-screen__actions content-inset"
+          >
+            <button
+              class="device-setup-screen__register"
+              type="button"
+              @click="emit('register')"
+            >
+              <AppIcon name="plus" />
+              {{ adminCopy.devices.registerDevice }}
+            </button>
+          </div>
+        </template></SetupSteps
+      >
 
       <div
         v-if="devices && kind === 'esp32' && registrationState === 'error'"
@@ -116,22 +127,7 @@ watch(
         </button>
       </div>
 
-      <div
-        v-if="showRegister"
-        class="device-setup-screen__actions content-inset"
-      >
-        <button
-          class="device-setup-screen__register"
-          type="button"
-          @click="emit('register')"
-        >
-          <AppIcon name="plus" />
-          {{ adminCopy.devices.registerDevice }}
-        </button>
-      </div>
-
       <DeviceSetupGuide
-        v-if="kind === 'esp32'"
         :services="services"
         :user="user"
         :kind="kind"
@@ -142,6 +138,40 @@ watch(
 </template>
 
 <style scoped>
+.guide-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 64px;
+}
+.guide-heading h1 {
+  font-size: 1.3rem;
+  margin: 0;
+  letter-spacing: -0.025em;
+}
+.guide-heading button {
+  border-color: transparent;
+  background: transparent;
+}
+.guide-summary {
+  margin: 8px 0 16px;
+  color: var(--muted);
+}
+.device-setup-screen__hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 6px 0 18px;
+}
+.device-setup-screen__hero img {
+  width: min(36%, 170px);
+  height: 112px;
+  object-fit: contain;
+}
+.device-setup-screen__hero img:first-child {
+  width: min(44%, 200px);
+}
 .device-setup-screen {
   padding-bottom: 52px;
   color: #233d37;

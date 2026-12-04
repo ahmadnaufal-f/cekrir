@@ -43,9 +43,6 @@ const { canScrollUp, canScrollDown } = useScrollImmersion(
 )
 const user = shallowRef<User | null>(services.user())
 const isAdmin = computed(() => user.value?.role === 'admin')
-const modeLabel = computed(() =>
-  services.mode === 'mock' ? 'Demo · data simulasi' : 'Mode live',
-)
 const onShipmentList = computed(() => route.name === 'shipments')
 const sectionTitle = computed(() => {
   switch (route.name) {
@@ -437,9 +434,6 @@ onUnmounted(() => {
             'app-shell': true,
             'api-shell': true,
             'api-shell--auth': !user,
-            'api-shell--dashboard':
-              user &&
-              (onShipmentList || sectionTitle || route.name === 'shipment-detail'),
           }
     "
   >
@@ -449,11 +443,9 @@ onUnmounted(() => {
         >Lewati ke konten</a
       >
       <AppHeader
-        v-if="!inFocusedPage"
-        :key="user?.id ?? 'signed-out'"
-        :signed-in="!!user"
+        v-if="user && !inFocusedPage"
+        :key="user.id"
         :section-title="sectionTitle"
-        :mode-label="modeLabel"
         :menu-open="drawerOpen"
         @back="backFromSection"
         @menu="drawerOpen = true"
@@ -528,7 +520,7 @@ onUnmounted(() => {
   block-size: calc(14px + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(to top, rgb(0 0 0 / 22%), transparent);
 }
-:global(html:has(.api-shell--dashboard)) {
+:global(html:has(.api-shell)) {
   background: #fffdf4;
 }
 </style>

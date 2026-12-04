@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, useTemplateRef } from 'vue'
-import PageHeader from '../components/PageHeader.vue'
+import AppIcon from '../components/AppIcon.vue'
+import deliveryArt from '../assets/dashboard/riri-delivery.webp'
+import registerArt from '../assets/dashboard/anggota.webp'
+import resendArt from '../assets/dashboard/riri-envelope.webp'
 import type { ApiServices } from './api/contracts'
 import { validateRegistration } from './api/contracts'
 import { ServiceError } from '../services/contracts'
@@ -27,6 +30,7 @@ const copy = computed(() => modeCopy[mode.value])
 const heading = useTemplateRef('auth-heading')
 const authForm = useTemplateRef<HTMLFormElement>('authForm')
 const form = reactive({ email: '', password: '', full_name: '' })
+const passwordVisible = ref(false)
 const busy = ref(false)
 const message = ref('')
 const error = ref('')
@@ -35,6 +39,7 @@ let attempt = 0
 function switchMode(next: typeof mode.value) {
   attempt++
   mode.value = next
+  passwordVisible.value = false
   form.password = ''
   errors.value = {}
   error.value = ''
@@ -105,411 +110,414 @@ async function submit() {
 }
 </script>
 <template>
-  <section class="auth-layout" aria-labelledby="auth-intro-title">
-    <div class="auth-intro">
-      <h1 id="auth-intro-title">Pantau perjalanan paket.</h1>
-      <p class="auth-intro__description">
-        Lihat catatan paket dan pembaruan pelacakan dalam satu tempat.
+  <section class="auth-shell" aria-labelledby="auth-heading">
+    <header class="brand-row">
+      <button
+        v-if="mode !== 'login'"
+        class="back-button"
+        type="button"
+        aria-label="Kembali ke masuk"
+        :disabled="busy"
+        @click="switchMode('login')"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M19 12H5m7 7-7-7 7-7" />
+        </svg>
+      </button>
+      <a v-else class="brand" href="#" aria-label="cekrir beranda"
+        >cekrir<span>.</span></a
+      >
+    </header>
+
+    <div class="auth-art" :class="`auth-art--${mode}`">
+      <img
+        :src="
+          mode === 'login'
+            ? deliveryArt
+            : mode === 'register'
+              ? registerArt
+              : resendArt
+        "
+        alt=""
+        aria-hidden="true"
+      />
+    </div>
+    <h1 id="auth-heading" ref="auth-heading" class="auth-title" tabindex="-1">
+      {{ copy.title }}
+    </h1>
+    <p v-if="copy.description" class="auth-description">
+      {{ copy.description }}
+    </p>
+
+    <div v-if="services.mode === 'mock' && mode === 'login'" class="auth-demo">
+      <p>
+        <strong>Akun demo</strong> · Data simulasi, tanpa email atau notifikasi
+        nyata.
       </p>
+      <p>admin@demo.test atau member@demo.test</p>
+      <p>Kata sandi <strong>demo12345678</strong></p>
     </div>
-    <div class="auth-panel">
-      <div class="auth-panel__content">
-        <PageHeader class="auth-panel__heading">
-          <template #title>
-            <h2
-              id="auth-heading"
-              ref="auth-heading"
-              class="page-title"
-              tabindex="-1"
-            >
-              {{ copy.title }}
-            </h2>
-          </template>
-          <p v-if="copy.description">
-            {{ copy.description }}
-          </p>
-        </PageHeader>
+    <p v-if="message && mode === 'login'" class="banner" role="status">
+      {{ message }}
+    </p>
 
-        <div v-if="services.mode === 'mock'" class="auth-demo">
-          <p>
-            <strong v-if="mode === 'login'">Akun demo · </strong>Data simulasi,
-            tanpa email, perangkat, atau notifikasi nyata.
-          </p>
-          <template v-if="mode === 'login'">
-            <p>admin@demo.test atau member@demo.test</p>
-            <p>Kata sandi <strong>demo12345678</strong></p>
-          </template>
-        </div>
-        <p v-if="message && mode === 'login'" class="banner" role="status">
-          {{ message }}
+    <form
+      ref="authForm"
+      class="auth-form"
+      aria-labelledby="auth-heading"
+      :aria-busy="busy"
+      @submit.prevent="submit"
+    >
+      <div v-if="mode === 'register'" class="auth-field">
+        <label class="sr-only" for="auth-name">Nama lengkap</label>
+        <AppIcon class="field-icon" name="user" />
+        <input
+          id="auth-name"
+          v-model="form.full_name"
+          name="full_name"
+          placeholder="Nama lengkap"
+          required
+          maxlength="200"
+          autocomplete="name"
+          :aria-invalid="!!errors.full_name"
+          :aria-describedby="errors.full_name ? 'auth-name-error' : undefined"
+        />
+        <p v-if="errors.full_name" id="auth-name-error" class="field-error">
+          {{ errors.full_name }}
         </p>
-
-        <form
-          ref="authForm"
-          class="auth-form"
-          aria-labelledby="auth-heading"
-          :aria-busy="busy"
-          @submit.prevent="submit"
-        >
-          <div v-if="mode === 'register'" class="auth-field">
-            <label for="auth-name">Nama lengkap</label>
-            <input
-              id="auth-name"
-              v-model="form.full_name"
-              name="full_name"
-              required
-              maxlength="200"
-              autocomplete="name"
-              :aria-invalid="!!errors.full_name"
-              :aria-describedby="
-                errors.full_name ? 'auth-name-error' : undefined
-              "
-            />
-            <p v-if="errors.full_name" id="auth-name-error" class="field-error">
-              {{ errors.full_name }}
-            </p>
-          </div>
-
-          <div class="auth-field">
-            <label for="auth-email">Email</label>
-            <input
-              id="auth-email"
-              v-model="form.email"
-              name="email"
-              type="email"
-              required
-              maxlength="320"
-              autocomplete="username"
-              :aria-invalid="!!errors.email"
-              :aria-describedby="errors.email ? 'auth-email-error' : undefined"
-            />
-            <p v-if="errors.email" id="auth-email-error" class="field-error">
-              {{ errors.email }}
-            </p>
-          </div>
-
-          <div class="auth-field">
-            <label for="auth-password">Kata sandi</label>
-            <input
-              id="auth-password"
-              v-model="form.password"
-              name="password"
-              type="password"
-              required
-              :maxlength="mode === 'register' ? 72 : 256"
-              :autocomplete="
-                mode === 'register' ? 'new-password' : 'current-password'
-              "
-              :aria-invalid="!!errors.password"
-              :aria-describedby="
-                errors.password
-                  ? 'auth-password-error'
-                  : mode === 'register'
-                    ? 'auth-password-hint'
-                    : undefined
-              "
-            />
-            <p
-              v-if="errors.password"
-              id="auth-password-error"
-              class="field-error"
-            >
-              {{ errors.password }}
-            </p>
-            <p
-              v-else-if="mode === 'register'"
-              id="auth-password-hint"
-              class="field-help"
-            >
-              Minimal 12 karakter, maksimal 72 byte UTF-8.
-            </p>
-          </div>
-
-          <button class="button button--primary" type="submit" :disabled="busy">
-            {{ busy ? 'Memproses…' : copy.action }}
-          </button>
-          <p v-if="error" role="alert" class="banner banner--error">
-            {{ error }}
-          </p>
-        </form>
-
-        <div class="auth-actions">
-          <button
-            v-if="mode !== 'login'"
-            class="text-button"
-            type="button"
-            :disabled="busy"
-            @click="switchMode('login')"
-          >
-            Kembali ke masuk
-          </button>
-          <button
-            v-if="mode !== 'register'"
-            class="text-button"
-            type="button"
-            :disabled="busy"
-            @click="switchMode('register')"
-          >
-            Buat akun
-          </button>
-          <button
-            v-if="services.mode !== 'mock' && mode !== 'resend'"
-            class="text-button"
-            type="button"
-            :disabled="busy"
-            @click="switchMode('resend')"
-          >
-            Kirim ulang verifikasi
-          </button>
-        </div>
       </div>
-    </div>
-    <p class="auth-note">
+      <div class="auth-field">
+        <label class="sr-only" for="auth-email">Email</label>
+        <AppIcon class="field-icon" name="mail" />
+        <input
+          id="auth-email"
+          v-model="form.email"
+          name="email"
+          type="email"
+          placeholder="Email"
+          required
+          maxlength="320"
+          autocomplete="username"
+          :aria-invalid="!!errors.email"
+          :aria-describedby="errors.email ? 'auth-email-error' : undefined"
+        />
+        <p v-if="errors.email" id="auth-email-error" class="field-error">
+          {{ errors.email }}
+        </p>
+      </div>
+      <div class="auth-field">
+        <label class="sr-only" for="auth-password">Kata sandi</label>
+        <AppIcon class="field-icon" name="lock" />
+        <input
+          id="auth-password"
+          v-model="form.password"
+          name="password"
+          :type="passwordVisible ? 'text' : 'password'"
+          placeholder="Kata sandi"
+          required
+          :maxlength="mode === 'register' ? 72 : 256"
+          :autocomplete="
+            mode === 'register' ? 'new-password' : 'current-password'
+          "
+          :aria-invalid="!!errors.password"
+          :aria-describedby="
+            errors.password
+              ? 'auth-password-error'
+              : mode === 'register'
+                ? 'auth-password-hint'
+                : undefined
+          "
+        />
+        <button
+          class="show-password"
+          type="button"
+          :aria-label="
+            passwordVisible ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'
+          "
+          @click="passwordVisible = !passwordVisible"
+        >
+          <AppIcon :name="passwordVisible ? 'eyeOff' : 'eye'" />
+        </button>
+        <p v-if="errors.password" id="auth-password-error" class="field-error">
+          {{ errors.password }}
+        </p>
+        <p
+          v-else-if="mode === 'register'"
+          id="auth-password-hint"
+          class="field-help"
+        >
+          Minimal 12 karakter, maksimal 72 byte UTF-8.
+        </p>
+      </div>
+      <button class="button button--primary" type="submit" :disabled="busy">
+        {{ busy ? 'Memproses…' : copy.action }}
+      </button>
+      <p v-if="error" role="alert" class="banner banner--error">{{ error }}</p>
+    </form>
+
+    <nav class="auth-actions" aria-label="Pilihan akun">
+      <button
+        v-if="mode === 'login'"
+        class="text-button"
+        type="button"
+        :disabled="busy"
+        @click="switchMode('register')"
+      >
+        Buat akun
+      </button>
+      <button
+        v-if="mode === 'login'"
+        class="text-button"
+        type="button"
+        :disabled="busy"
+        @click="switchMode('resend')"
+      >
+        Kirim ulang verifikasi
+      </button>
+      <button
+        v-if="mode === 'resend'"
+        class="text-button"
+        type="button"
+        :disabled="busy"
+        @click="switchMode('login')"
+      >
+        Kembali ke masuk
+      </button>
+    </nav>
+    <p v-if="mode === 'login'" class="auth-note">
       Semua pengguna berbagi catatan paket. Catatan belum dipisah per lokasi.
     </p>
   </section>
 </template>
-
 <style scoped>
-.auth-layout {
-  --auth-border: #dce2d8;
-  --auth-surface: #fffefa;
-  --auth-pine: #153c36;
-  --auth-photo: url('../assets/auth-doorstep.webp');
+.auth-shell {
+  --auth-green: #075c40;
+  --auth-dark: #064631;
+  --auth-border: #cbd0c7;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: min(100%, 440px);
+  min-height: 100%;
+  margin-inline: auto;
+  padding: clamp(18px, 5vw, 28px) clamp(20px, 6vw, 28px) 22px;
+  background: #fffdf7;
+  color: #244a3e;
+}
+.brand-row {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+}
+.brand {
+  margin: auto;
+  color: var(--auth-green);
+  font-size: 2.25rem;
+  font-weight: 800;
+  letter-spacing: -0.07em;
+  line-height: 1;
+  text-decoration: none;
+}
+.brand span {
+  color: #f58219;
+}
+.back-button {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  padding: 5px;
+  border: 0;
+  background: none;
+  color: var(--auth-green);
+  cursor: pointer;
 }
-
-.auth-intro {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  align-content: center;
-  min-height: clamp(6rem, 27vw, 8.5rem);
-  padding: 1rem;
-  padding-inline-start: var(--card-text-inset);
-  padding-inline-end: 34%;
-  overflow: hidden;
-  border-radius: 20px 20px 0 0;
-  background: var(--auth-pine);
-  color: var(--auth-surface);
+.back-button svg {
+  width: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
 }
-
-.auth-intro::before {
-  position: absolute;
-  z-index: -1;
-  inset: 0 0 0 53%;
-  content: '';
-  background:
-    linear-gradient(90deg, var(--auth-pine), #153c36d4 18%, transparent 65%),
-    var(--auth-photo) center 88% / cover;
+.auth-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: clamp(128px, 35vw, 190px);
+  margin-top: 10px;
 }
-
-.auth-intro h1 {
-  margin: 0;
-  font-size: clamp(1.375rem, 6vw, 1.875rem);
-  line-height: 1.12;
+.auth-art img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.auth-art--login img {
+  width: min(100%, 310px);
+}
+.auth-art--register img,
+.auth-art--resend img {
+  width: 150px;
+}
+.auth-title {
+  margin: 3px 0 20px;
+  color: var(--auth-dark);
+  font-size: clamp(1.75rem, 7vw, 2.15rem);
+  font-weight: 750;
   letter-spacing: -0.035em;
-  overflow-wrap: anywhere;
+  line-height: 1.15;
+  text-align: center;
 }
-
-.auth-intro__description {
-  display: none;
+.auth-description {
+  margin: -10px 0 14px;
+  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
-
-.auth-note {
-  margin-top: 14px;
-  padding-inline: var(--card-text-inset);
-  color: var(--muted);
-  font-size: 0.8125rem;
-  line-height: 1.6;
-}
-
-.auth-panel {
-  padding-block: clamp(1rem, 5vw, 1.75rem);
-  padding-inline: var(--card-inset);
-  border: 1px solid var(--auth-border);
-  border-top: 0;
-  border-radius: 0 0 20px 20px;
-  background: var(--auth-surface);
-  box-shadow: 0 12px 28px #233d370e;
-}
-
-.auth-panel__content {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
-}
-
-.auth-panel__heading {
-  --page-header-offset: 0;
-  --page-header-gap: 0;
-  --page-header-row-height: 0;
-  --page-header-inset: 0px;
-}
-
 .auth-demo {
-  padding: 12px 14px;
+  margin: -7px 0 14px;
+  padding: 10px 12px;
   border: 1px solid #e0e6d9;
   border-radius: 10px;
   background: #f1f4ec;
   color: #455a4c;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
 }
-
 .auth-demo p + p {
   margin-top: 3px;
 }
-
-.auth-panel .banner {
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: 10px;
-}
-
 .auth-form {
-  gap: 16px;
-}
-
-.auth-field {
   display: grid;
-  gap: 6px;
+  gap: 14px;
+}
+.auth-field {
+  position: relative;
+  display: grid;
   min-width: 0;
 }
-
-.auth-field label,
-.auth-field input,
-.auth-field .field-error,
-.auth-field .field-help {
-  margin: 0;
-}
-
-.auth-field input,
-.auth-form .button {
-  min-height: 48px;
-  border-radius: 8px;
-}
-
 .auth-field input {
-  min-width: 0;
-  background: #fff;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 14px 10px 56px;
+  border: 1px solid var(--auth-border);
+  border-radius: 15px;
+  background: #fffefa;
+  color: #193f34;
+  font: inherit;
+  font-size: 1rem;
 }
-
+.auth-field input::placeholder {
+  color: #536e62;
+  opacity: 1;
+}
+.auth-field input:focus {
+  border-color: var(--auth-green);
+  outline: 2px solid #075c4022;
+}
 .auth-field input[aria-invalid='true'] {
   border-color: #ac694f;
 }
-
-.auth-form .button {
-  margin-top: 4px;
-  font-size: 0.9375rem;
-  font-weight: 650;
+.field-icon {
+  position: absolute;
+  top: 28px;
+  left: 18px;
+  transform: translateY(-50%);
+  color: #194d3c;
+  font-size: 1.35rem;
 }
-
+#auth-password {
+  padding-inline-end: 52px;
+}
+.show-password {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--auth-green);
+}
+.field-error,
+.field-help {
+  grid-column: 1;
+  margin: 5px 0 0 4px;
+  font-size: 0.8125rem;
+}
+.field-error {
+  color: #a33f2d;
+}
+.field-help {
+  color: #52695f;
+}
+.auth-form .button {
+  min-height: 54px;
+  margin-top: 3px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--auth-green);
+  color: white;
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+.auth-form .button:disabled {
+  opacity: 0.65;
+}
 .auth-actions {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 12px;
-  border-top: 1px solid #e0e4d9;
-  padding-top: 6px;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
 }
-
 .auth-actions .text-button {
-  justify-content: start;
-  padding-inline: 0;
-  color: var(--accent);
-  font-size: 0.875rem;
-  font-weight: 650;
-  text-align: start;
+  padding: 3px 5px;
+  border: 0;
+  background: none;
+  color: var(--auth-green);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
-
-@media (width > 760px) {
-  .auth-layout {
-    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
-    grid-template-rows: auto 1fr;
-    grid-template-areas:
-      'intro panel'
-      'note panel';
-    min-height: calc(36rem + 2px);
-    overflow: hidden;
-    border: 1px solid var(--auth-border);
-    border-radius: 24px;
-    background: var(--auth-surface);
-    box-shadow: 0 16px 44px #233d3712;
-  }
-
-  .auth-layout::before {
-    grid-area: 1 / 1 / 3 / 2;
-    content: '';
-    background:
-      linear-gradient(180deg, #142f27f2, #142f27b3 37%, transparent 66%),
-      var(--auth-photo) center bottom / cover,
-      var(--auth-pine);
-  }
-
-  .auth-intro {
-    grid-area: intro;
-    display: block;
+.auth-note {
+  margin: auto 0 0;
+  padding-top: 18px;
+  color: #65766b;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  text-align: center;
+}
+.auth-shell .banner {
+  margin: 0;
+  padding: 11px 13px;
+  border-radius: 10px;
+  font-size: 0.875rem;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+@media (min-width: 540px) {
+  .auth-shell {
+    justify-content: center;
     min-height: 0;
-    padding: var(--auth-intro-padding) var(--auth-intro-padding) 0;
-    border-radius: 0;
-    background: none;
-  }
-
-  .auth-intro::before {
-    content: none;
-  }
-
-  .auth-intro h1 {
-    max-width: 15ch;
-    margin-bottom: 14px;
-    font-size: clamp(2rem, 4vw, 3.125rem);
-    line-height: 1.08;
-    letter-spacing: -0.045em;
-    text-wrap: balance;
-  }
-
-  .auth-intro__description {
-    display: block;
-    max-width: 34ch;
-    color: #e2eadf;
-    line-height: 1.6;
-  }
-
-  .auth-note {
-    position: relative;
-    grid-area: note;
-    align-self: start;
-    max-width: 42ch;
-    margin: 20px var(--auth-intro-padding) var(--auth-intro-padding);
-    padding: 0;
-    color: #e2eadf;
-    font-size: 0.875rem;
-  }
-
-  .auth-note::before {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: -12px;
-    border-inline-start: 2px solid #b5c8a2;
-    content: '';
-  }
-
-  .auth-panel {
-    grid-area: panel;
-    display: grid;
-    align-items: center;
-    padding: clamp(1.75rem, 5vw, 3.75rem);
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-  }
-
-  .auth-panel__content {
-    gap: 20px;
-    width: 100%;
-    max-width: 25rem;
-    margin-inline: auto;
+    border: 1px solid #e5e1d8;
+    border-radius: 22px;
+    box-shadow: 0 14px 38px #1f483314;
   }
 }
 </style>

@@ -36,7 +36,7 @@ const emit = defineEmits<{ close: []; saved: [id: string] }>()
 const tabId = `add-package-${useId()}`
 const tabs = [
   { value: 'manual', label: 'Isi manual', panelId: `${tabId}-manual-panel` },
-  { value: 'ai', label: 'Pakai AI', panelId: `${tabId}-ai-panel` },
+  { value: 'ai', label: 'Tangkapan layar', panelId: `${tabId}-ai-panel` },
 ]
 const activeTab = ref('manual')
 
@@ -54,7 +54,7 @@ const saving = ref(false)
 const saveError = ref('')
 const draft = ref<PackageDraft>({
   resiNumber: '',
-  courier: '',
+  courier: 'spx',
   sender: '',
   products: '',
 })
@@ -113,7 +113,11 @@ async function autofill() {
     }
     if (result.resi_number) {
       activeTab.value = 'manual'
-      void nextTick(() => resiInput.value?.focus())
+      void nextTick(() => {
+        const input = resiInput.value
+        input?.focus({ preventScroll: true })
+        input?.scrollIntoView({ block: 'nearest' })
+      })
     } else {
       feedback.value =
         'Nomor resi belum terbaca. Pilih tangkapan layar lain atau isi secara manual.'
@@ -167,7 +171,12 @@ onBeforeUnmount(clearScreenshot)
 </script>
 
 <template>
-  <AppDialog title="Tambah paket" :busy="saving" @close="emit('close')">
+  <AppDialog
+    title="Tambah paket"
+    presentation="sheet"
+    :busy="saving"
+    @close="emit('close')"
+  >
     <TabSelector
       :id="tabId"
       v-model="activeTab"
@@ -261,6 +270,7 @@ onBeforeUnmount(clearScreenshot)
             autocomplete="off"
             spellcheck="false"
             maxlength="64"
+            placeholder="Masukkan nomor resi"
             :readonly="saving"
             required
           />
@@ -294,6 +304,7 @@ onBeforeUnmount(clearScreenshot)
             type="text"
             autocomplete="off"
             maxlength="200"
+            placeholder="Masukkan nama pengirim"
             :readonly="saving"
           />
         </label>
@@ -305,7 +316,7 @@ onBeforeUnmount(clearScreenshot)
           <textarea
             v-model="draft.products"
             rows="3"
-            placeholder="Satu nama produk per baris"
+            placeholder="Masukkan nama produk, satu per baris"
             :readonly="saving"
           />
         </label>
@@ -328,11 +339,20 @@ onBeforeUnmount(clearScreenshot)
 }
 
 .package-tabs :deep(.tab-selector__list) {
-  border-bottom: 0;
+  padding: 0;
+  gap: 0;
+  border: 1px solid #dadccf;
+  border-radius: 12px;
 }
 
 .package-tabs :deep(.tab-selector__tab) {
   flex: 1;
+  border: 0;
+  border-radius: 11px;
+}
+.package-tabs :deep(.tab-selector__tab--selected) {
+  background: #064b36;
+  color: white;
 }
 
 .package-screenshot,
@@ -417,6 +437,7 @@ onBeforeUnmount(clearScreenshot)
 }
 
 .package-draft__done {
-  justify-self: end;
+  width: 100%;
+  margin-top: 8px;
 }
 </style>

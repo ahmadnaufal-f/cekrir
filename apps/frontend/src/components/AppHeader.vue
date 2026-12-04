@@ -1,15 +1,10 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, shallowRef } from 'vue'
-import { RouterLink } from 'vue-router'
 import AppIcon from './AppIcon.vue'
 import BackButton from './BackButton.vue'
 
-const brandIcon = import.meta.env.BASE_URL + 'cekrir-icon.webp'
-
 defineProps<{
-  signedIn: boolean
   sectionTitle: string
-  modeLabel: string
   menuOpen: boolean
 }>()
 const emit = defineEmits<{
@@ -31,10 +26,9 @@ onUnmounted(() => {
 
 <template>
   <header
-    class="site-header"
+    class="site-header sticky-header"
     :class="{
-      'sticky-header': signedIn,
-      'site-header--floating': signedIn && scrolled,
+      'site-header--floating': scrolled,
       'site-header--section': sectionTitle,
     }"
   >
@@ -44,7 +38,7 @@ onUnmounted(() => {
       @click="emit('back')"
     />
     <button
-      v-else-if="signedIn"
+      v-else
       type="button"
       class="site-header__menu"
       aria-label="Buka navigasi"
@@ -55,17 +49,7 @@ onUnmounted(() => {
     >
       <AppIcon name="menu" />
     </button>
-    <RouterLink
-      v-else
-      class="brand"
-      :to="{ name: signedIn ? 'shipments' : 'login' }"
-      aria-label="Cekrir"
-    >
-      <img class="brand__icon" :src="brandIcon" width="28" height="28" alt="" />
-      <span>cekrir<span class="brand__dot">.</span></span>
-    </RouterLink>
     <h1 v-if="sectionTitle">{{ sectionTitle }}</h1>
-    <p v-if="!signedIn" class="mode-label site-header__mode">{{ modeLabel }}</p>
   </header>
 </template>
 
@@ -94,21 +78,9 @@ onUnmounted(() => {
   border-color: transparent;
   box-shadow: none;
 }
-.brand,
 .site-header__menu {
   border: 1px solid transparent;
   pointer-events: auto;
-}
-.brand {
-  min-height: 48px;
-  padding-inline: 12px;
-  margin-inline-start: -12px;
-  border-radius: 999px;
-  line-height: 1.15;
-}
-.site-header__mode {
-  max-width: 50%;
-  text-align: end;
 }
 .site-header__menu {
   display: grid;
@@ -134,7 +106,6 @@ onUnmounted(() => {
   align-self: start;
   pointer-events: auto;
 }
-.site-header--floating .brand,
 .site-header--floating .site-header__menu {
   border-color: #dce2d8;
   background: #fffefa;
@@ -145,18 +116,8 @@ onUnmounted(() => {
   box-shadow: 0 6px 20px #233d371f;
 }
 @media (hover: hover) and (pointer: fine) {
-  .brand:hover,
   .site-header__menu:hover {
     background: #e9eedf;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .brand {
-    transition:
-      background-color var(--motion-feedback) ease,
-      border-color var(--motion-feedback) ease,
-      box-shadow var(--motion-feedback) ease,
-      var(--press-transition);
   }
 }
 </style>
