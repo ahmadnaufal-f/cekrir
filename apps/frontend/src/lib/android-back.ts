@@ -6,7 +6,7 @@ export async function registerAndroidBackButton(router: Router) {
   if (Capacitor.getPlatform() !== 'android') return
 
   await App.addListener('backButton', () => {
-    const dialog = document.querySelector('dialog.app-dialog[open]')
+    const dialog = document.querySelector('dialog[open]')
     if (dialog) {
       dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
       return

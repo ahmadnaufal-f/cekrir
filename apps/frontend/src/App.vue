@@ -37,12 +37,11 @@ const router = useRouter()
 const route = useRoute()
 const shell = ref<HTMLElement | null>(null)
 useTouchPress(shell)
-const { canScrollUp, canScrollDown, scrolling } = useScrollImmersion(
+const { canScrollUp, canScrollDown } = useScrollImmersion(
   shell,
   () => route.fullPath,
 )
 const user = shallowRef<User | null>(services.user())
-const accountName = computed(() => user.value?.full_name?.trim())
 const isAdmin = computed(() => user.value?.role === 'admin')
 const modeLabel = computed(() =>
   services.mode === 'mock' ? 'Demo · data simulasi' : 'Mode live',
@@ -106,6 +105,7 @@ const pushState = push?.state
 const revision = ref(0)
 const liveStatus = ref('unavailable')
 const alert = shallowRef<PackageNotification | null>(null)
+const drawerOpen = ref(false)
 const shipmentNotificationsEnabled = ref(true)
 const notificationPermissionRequest = shallowRef<symbol | null>(null)
 const notificationSettingMessage = ref('')
@@ -121,7 +121,7 @@ const inFocusedPage = computed(
       (isAdmin.value && !!guideKind.value)),
 )
 const showNavigation = computed(
-  () => isAdmin.value && !inSettings.value && !inFocusedPage.value,
+  () => !!user.value && !inSettings.value && !inFocusedPage.value,
 )
 const deviceServices = computed(
   () =>
@@ -148,6 +148,19 @@ function backFromInstallation() {
 }
 function focusMain() {
   document.getElementById('main-content')?.focus()
+}
+function closeDrawer(restoreFocus = true) {
+  const wasOpen = drawerOpen.value
+  drawerOpen.value = false
+  if (wasOpen && restoreFocus) {
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLButtonElement>('.site-header__menu')?.focus(),
+    )
+  }
+}
+function logoutFromDrawer() {
+  closeDrawer(false)
+  void logout()
 }
 function shipmentLocation(shipmentId: string) {
   return { name: 'shipment-detail', params: { id: shipmentId } }
@@ -299,6 +312,7 @@ watch(
 watch(
   () => route.fullPath,
   () => {
+    closeDrawer(false)
     if (route.name !== 'devices') registrationRequest.value = null
     document.getElementById('main-content')?.focus({ preventScroll: true })
   },
@@ -409,7 +423,7 @@ onUnmounted(() => {
             'app-shell': true,
             'api-shell': true,
             'api-shell--auth': !user,
-            'api-shell--with-nav': showNavigation,
+            'api-shell--dashboard': onShipmentList && user,
           }
     "
   >
@@ -422,11 +436,11 @@ onUnmounted(() => {
         v-if="!inFocusedPage"
         :key="user?.id ?? 'signed-out'"
         :signed-in="!!user"
-        :display-name="accountName"
         :account-current="inSettings"
         :mode-label="modeLabel"
+        :menu-open="drawerOpen"
         @back="backFromSettings"
-        @logout="logout"
+        @menu="drawerOpen = true"
       />
       <p v-if="notice" class="banner" role="status">{{ notice }}</p>
       <aside v-if="pushState?.banner && user" class="banner" role="status">
@@ -469,7 +483,12 @@ onUnmounted(() => {
         class="scroll-edge scroll-edge--bottom"
         aria-hidden="true"
       />
-      <AppNavigation v-if="showNavigation" :scrolling="scrolling" />
+      <AppNavigation
+        :open="drawerOpen && showNavigation"
+        :is-admin="isAdmin"
+        @close="closeDrawer()"
+        @logout="logoutFromDrawer"
+      />
     </template>
   </div>
 </template>
@@ -492,5 +511,8 @@ onUnmounted(() => {
   inset-block-end: 0;
   block-size: calc(14px + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(to top, rgb(0 0 0 / 22%), transparent);
+}
+:global(html:has(.api-shell--dashboard)) {
+  background: #fffdf4;
 }
 </style>

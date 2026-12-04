@@ -45,9 +45,6 @@ const displayPageSize = 20
 const visibleLimit = ref(displayPageSize)
 const searchQuery = ref('')
 const query = computed(() => normalizeDeliverySearch(searchQuery.value))
-const showSearch = computed(
-  () => items.value.length > 1 || next.value !== null || !!query.value,
-)
 const matching = computed(() => {
   if (!query.value) return items.value
   return items.value.filter(({ resi_number, courier }) =>
@@ -93,7 +90,6 @@ const selectedIllustration = computed(() =>
 )
 let controller: AbortController | null = null
 let version = 0
-const title = computed(() => (props.id ? 'Detail paket' : 'Paket'))
 const unique = (values: Shipment[]) => [
   ...new Map(values.map((item) => [item.id, item])).values(),
 ]
@@ -228,39 +224,29 @@ onUnmounted(() => {
 })
 </script>
 <template>
-  <section :class="{ 'focused-page': id }" aria-labelledby="shipments-title">
+  <section
+    :class="{ 'focused-page': id }"
+    :aria-labelledby="id ? 'shipments-title' : undefined"
+    :aria-label="id ? undefined : 'Paket'"
+  >
     <div v-if="id" class="sticky-header focused-page__back">
       <BackButton label="Kembali ke semua paket" @click="emit('back')" />
     </div>
     <div :key="id ?? undefined" :class="{ 'focused-page__content': id }">
       <PageHeader
-        :class="{ 'focused-page__heading': id }"
-        :title="title"
+        v-if="id"
+        class="focused-page__heading"
+        title="Detail paket"
         title-id="shipments-title"
       >
         <template #actions>
-          <button
-            v-if="!id"
-            class="button button--primary"
-            type="button"
-            @click="addingPackage = true"
-          >
-            <AppIcon name="plus" /> Tambah paket
-          </button>
           <RefreshButton
             :loading="busy"
             :disabled="busy || mutation"
             @click="refresh"
           />
         </template>
-        <p v-if="id">
-          Catatan menampilkan data pelacakan terakhir yang tersimpan.
-        </p>
-        <p v-else>
-          Catatan pengiriman bersama.<span class="shipment-page__touch-hint">
-            {{ ` ${copy.subtitlePullHint}` }}</span
-          >
-        </p>
+        <p>Catatan menampilkan data pelacakan terakhir yang tersimpan.</p>
       </PageHeader>
       <AddPackageDialog
         v-if="!id && addingPackage"
@@ -382,6 +368,7 @@ onUnmounted(() => {
       </template>
       <PullToRefresh v-else :busy="busy" :on-refresh="refresh">
         <DeliverySummaryCard
+          :compact="true"
           :query="totals ?? totalsQuery"
           :totals="totals"
           :pending="busy && !totals"
@@ -391,24 +378,14 @@ onUnmounted(() => {
 
         <slot name="after-summary" />
 
-        <section
-          aria-labelledby="shipment-list-title"
-          class="shipment-list-panel"
-        >
-          <h2 id="shipment-list-title" class="content-inset">
-            {{ copy.listHeading }}
-          </h2>
-          <SearchInput
-            v-if="showSearch"
-            v-model="searchQuery"
-            :label="copy.searchLabel"
-            :placeholder="copy.searchPlaceholder"
-            :clear-label="copy.searchClear"
-            controls="shipment-results"
-          />
+        <section class="shipment-list-panel" aria-label="Daftar paket">
           <div id="shipment-results" :aria-busy="busy">
             <div v-if="busy && !items.length" class="shipment-cards">
-              <DeliveryCardSkeleton v-for="index in 3" :key="index" />
+              <DeliveryCardSkeleton
+                v-for="index in 3"
+                :key="index"
+                :compact="true"
+              />
             </div>
             <p
               v-else-if="busy && !visibleItems.length"
@@ -429,6 +406,7 @@ onUnmounted(() => {
             <ol v-else-if="visibleItems.length" class="shipment-cards">
               <li v-for="item in visibleItems" :key="item.id">
                 <DeliveryCard
+                  :compact="true"
                   :delivery="deliveryCard(item)"
                   :href="
                     router.resolve({
@@ -437,15 +415,11 @@ onUnmounted(() => {
                     }).href
                   "
                   :is-new="item.id === notifiedShipmentId"
+                  :status-label="statusLabels[item.status]"
+                  :shipment-status="item.status"
                   timestamp-label="Ditambahkan"
                   @open="emit('open', $event)"
-                >
-                  <span class="supporting">
-                    {{ statusLabels[item.status]
-                    }}{{ item.provider === 'demo' ? ' · Pelacakan demo' : '' }}
-                  </span>
-                  <span class="supporting">{{ item.summary }}</span>
-                </DeliveryCard>
+                />
               </li>
             </ol>
             <p
@@ -469,6 +443,23 @@ onUnmounted(() => {
           </button>
         </section>
       </PullToRefresh>
+      <div v-if="!id" class="shipment-actions" aria-label="Aksi paket">
+        <SearchInput
+          v-model="searchQuery"
+          label="Cari paket"
+          placeholder="Cari paket"
+          :clear-label="copy.searchClear"
+          controls="shipment-results"
+        />
+        <button
+          class="shipment-actions__add"
+          type="button"
+          aria-label="Tambah paket"
+          @click="addingPackage = true"
+        >
+          <AppIcon name="plus" />
+        </button>
+      </div>
     </div>
   </section>
 </template>
@@ -501,16 +492,6 @@ onUnmounted(() => {
   padding-inline-start: 1.25rem;
 }
 
-.shipment-page__touch-hint {
-  display: none;
-}
-
-@media (any-pointer: coarse) {
-  .shipment-page__touch-hint {
-    display: inline;
-  }
-}
-
 .shipment-notice {
   padding-inline: var(--card-inset);
 }
@@ -528,7 +509,8 @@ onUnmounted(() => {
 
 .shipment-list-panel {
   display: grid;
-  gap: 16px;
+  gap: 0;
+  padding-bottom: calc(106px + env(safe-area-inset-bottom, 0px));
 }
 
 .shipment-list-panel__empty {
@@ -549,5 +531,92 @@ onUnmounted(() => {
   width: 100%;
   justify-content: flex-start;
   padding-inline: var(--card-text-inset);
+}
+
+.shipment-actions {
+  position: fixed;
+  z-index: 20;
+  inset-inline-start: max(16px, env(safe-area-inset-left, 0px));
+  inset-inline-end: max(16px, env(safe-area-inset-right, 0px));
+  bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 680px;
+  margin-inline: auto;
+  padding: 0 4px;
+}
+
+.shipment-actions :deep(.search-input) {
+  flex: 1;
+  min-width: 0;
+}
+
+.shipment-actions :deep(.search-input__label) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.shipment-actions :deep(.search-input__control) {
+  min-height: 54px;
+  padding-inline: 24px 8px;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgb(33 48 39 / 18%);
+}
+
+.shipment-actions :deep(.search-input__field) {
+  font-size: 1.125rem;
+}
+
+.shipment-actions :deep(.search-input__action) {
+  order: -1;
+}
+
+.shipment-actions
+  :deep(
+    .search-input__control:has(.search-input__clear) .search-input__action
+  ) {
+  order: 1;
+}
+
+.shipment-actions :deep(.search-input__icon) {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: #064b36;
+}
+
+.shipment-actions__add {
+  display: grid;
+  flex: 0 0 54px;
+  width: 54px;
+  height: 54px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #064b36;
+  color: white;
+  box-shadow: 0 6px 18px rgb(33 48 39 / 18%);
+  cursor: pointer;
+}
+
+.shipment-actions__add :deep(svg) {
+  width: 2rem;
+  height: 2rem;
+}
+
+.shipment-actions__add:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+@media (min-width: 720px) {
+  .shipment-actions {
+    max-width: min(680px, calc(100% - 48px));
+  }
 }
 </style>
