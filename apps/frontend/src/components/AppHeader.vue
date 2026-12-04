@@ -12,6 +12,8 @@ import { ui } from '../lib/strings'
 import AppIcon from './AppIcon.vue'
 import BackButton from './BackButton.vue'
 
+const brandIcon = import.meta.env.BASE_URL + 'cekrir-icon.webp'
+
 const props = defineProps<{
   signedIn: boolean
   displayName?: string | null
@@ -82,7 +84,7 @@ onUnmounted(() => {
       :to="{ name: signedIn ? 'shipments' : 'login' }"
       aria-label="Cekrir"
     >
-      <img src="/package.svg" alt="" width="40" height="40" />
+      <img class="brand__icon" :src="brandIcon" width="28" height="28" alt="" />
       <span>cekrir<span class="brand__dot">.</span></span>
     </RouterLink>
     <div

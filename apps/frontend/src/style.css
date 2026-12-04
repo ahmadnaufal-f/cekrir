@@ -869,9 +869,9 @@ select {
   gap: 8px;
 }
 
-.brand svg {
-  width: 28px;
-  height: 28px;
+.brand__icon {
+  flex: none;
+  border-radius: 6px;
 }
 
 .mode-label {
