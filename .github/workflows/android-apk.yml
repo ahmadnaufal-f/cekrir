@@ -1,0 +1,54 @@
+name: Android APK
+
+on:
+  pull_request:
+    paths:
+      - 'apps/frontend/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      VITE_API_BASE_URL: https://api.cekrir.bakuretsumagic.my.id/api/v1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0'
+      - run: pnpm install --frozen-lockfile
+      - name: Build and sync web assets
+        run: pnpm --filter @cekrir/frontend cap:sync android
+      - name: Assemble debug APK
+        working-directory: apps/frontend/android
+        run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Verify APK signature
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify \
+            apps/frontend/android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cekrir-pr-${{ github.event.pull_request.number }}-debug-apk
+          path: apps/frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
