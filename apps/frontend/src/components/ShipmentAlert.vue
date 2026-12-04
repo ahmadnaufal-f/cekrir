@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
+import newPackage from '../assets/riri/new-package.webp'
 import type { PackageNotification } from '../features/api/contracts'
 
 defineProps<{ notification: PackageNotification }>()
@@ -9,6 +10,13 @@ const router = useRouter()
 
 <template>
   <aside class="banner shipment-alert">
+    <img
+      class="shipment-alert__image"
+      :src="newPackage"
+      width="1536"
+      height="1024"
+      alt=""
+    />
     <div class="shipment-alert__summary" role="status">
       <strong>{{ notification.title }}</strong>
       <p>{{ notification.message }}</p>
@@ -41,8 +49,18 @@ const router = useRouter()
 <style scoped>
 .shipment-alert {
   position: relative;
+  display: grid;
+  grid-template-columns: clamp(64px, 20vw, 112px) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
   margin-top: 20px;
   padding: 12px var(--card-inset) 4px;
+}
+
+.shipment-alert__image {
+  grid-row: span 2;
+  width: 100%;
+  height: auto;
 }
 
 .shipment-alert__summary {
@@ -51,6 +69,7 @@ const router = useRouter()
 }
 
 .shipment-alert__actions {
+  grid-column: 2;
   display: flex;
   flex-wrap: wrap;
   justify-content: end;
