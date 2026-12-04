@@ -59,6 +59,14 @@ const totalsQuery = computed(() => ({
   timeZone,
 }))
 const busy = computed(() => loading.value || historyLoading.value)
+const emptyInventory = computed(
+  () =>
+    !busy.value &&
+    !error.value &&
+    !historyError.value &&
+    items.value.length === 0 &&
+    !query.value,
+)
 const totals = computed<DeliveryTotals | null>((previous) => {
   if (error.value || historyError.value) return null
   if (busy.value) return previous ?? null
@@ -225,11 +233,14 @@ onUnmounted(() => {
 </script>
 <template>
   <section
-    :class="{ 'focused-page': id }"
+    :class="id ? 'focused-page' : 'shipments-home'"
     :aria-labelledby="id ? 'shipments-title' : undefined"
     :aria-label="id ? undefined : 'Paket'"
   >
-    <div :key="id ?? undefined" :class="{ 'focused-page__content': id }">
+    <div
+      :key="id ?? undefined"
+      :class="id ? 'focused-page__content' : 'shipments-home__content'"
+    >
       <header v-if="id" class="shipment-detail-header">
         <BackButton label="Kembali ke semua paket" @click="emit('back')" />
         <h1 id="shipments-title">Detail paket</h1>
@@ -394,7 +405,12 @@ onUnmounted(() => {
           Paket tidak ditemukan dalam daftar yang tersedia.
         </p>
       </template>
-      <PullToRefresh v-else :busy="busy" :on-refresh="refresh">
+      <PullToRefresh
+        v-else
+        :class="{ 'shipment-list--empty': emptyInventory }"
+        :busy="busy"
+        :on-refresh="refresh"
+      >
         <DeliverySummaryCard
           :compact="true"
           :query="totals ?? totalsQuery"
@@ -422,14 +438,34 @@ onUnmounted(() => {
             >
               Memeriksa riwayat paket…
             </p>
+            <section
+              v-else-if="emptyInventory"
+              class="shipment-inventory-empty"
+              aria-labelledby="shipment-empty-title"
+            >
+              <img
+                class="shipment-inventory-empty__icon"
+                src="../assets/dashboard/parcel.webp"
+                alt=""
+              />
+              <h2 id="shipment-empty-title">{{ copy.emptyTitle }}</h2>
+              <p>Gunakan nomor resi untuk melacak paket pertama Anda.</p>
+              <button
+                class="button button--primary shipment-inventory-empty__add"
+                type="button"
+                @click="addingPackage = true"
+              >
+                Tambah paket
+              </button>
+            </section>
             <EmptyState
-              v-else-if="!visibleItems.length && !error && !historyError"
-              class="shipment-list-panel__empty"
-              :icon="query ? 'search' : 'package'"
-              :title="query ? copy.noResultsTitle : copy.emptyTitle"
-              :description="
-                query ? copy.noResultsDescription : copy.emptyDescription
+              v-else-if="
+                query && !visibleItems.length && !error && !historyError
               "
+              class="shipment-list-panel__empty"
+              icon="search"
+              :title="copy.noResultsTitle"
+              :description="copy.noResultsDescription"
             />
             <ol v-else-if="visibleItems.length" class="shipment-cards">
               <li v-for="item in visibleItems" :key="item.id">
@@ -471,7 +507,11 @@ onUnmounted(() => {
           </button>
         </section>
       </PullToRefresh>
-      <div v-if="!id" class="shipment-actions" aria-label="Aksi paket">
+      <div
+        v-if="!id && !emptyInventory"
+        class="shipment-actions"
+        aria-label="Aksi paket"
+      >
         <SearchInput
           v-model="searchQuery"
           label="Cari paket"
@@ -695,14 +735,70 @@ onUnmounted(() => {
 
 .shipment-list-panel {
   display: grid;
-  gap: 0;
-  padding-bottom: calc(106px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(var(--shipment-actions-bottom) + 70px);
+}
+
+.shipments-home {
+  --shipment-actions-bottom: calc(
+    max(18px, env(safe-area-inset-bottom, 0px)) + 22px
+  );
+}
+
+.shipments-home,
+.shipments-home__content,
+.shipment-list--empty,
+.shipment-list--empty :deep(.pull-to-refresh__content),
+.shipment-list--empty .shipment-list-panel,
+.shipment-list--empty #shipment-results {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.shipment-list--empty .shipment-list-panel {
+  padding-block-end: 0;
 }
 
 .shipment-list-panel__empty {
   align-items: flex-start;
   padding-inline: var(--card-inset);
   text-align: start;
+}
+
+.shipment-inventory-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px var(--card-inset);
+  color: #233d37;
+  text-align: center;
+}
+
+.shipment-inventory-empty__icon {
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: 12px;
+  object-fit: contain;
+}
+
+.shipment-inventory-empty h2 {
+  margin: 0 0 8px;
+  color: #064b36;
+  font-size: 1.125rem;
+}
+
+.shipment-inventory-empty p {
+  max-width: 42ch;
+  margin: 0;
+  color: #53675a;
+  line-height: 1.6;
+}
+
+.shipment-inventory-empty__add {
+  margin-top: 20px;
+  justify-content: center;
 }
 
 .shipment-cards {
@@ -724,7 +820,7 @@ onUnmounted(() => {
   z-index: 20;
   inset-inline-start: max(16px, env(safe-area-inset-left, 0px));
   inset-inline-end: max(16px, env(safe-area-inset-right, 0px));
-  bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  bottom: var(--shipment-actions-bottom);
   display: flex;
   align-items: center;
   gap: 14px;

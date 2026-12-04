@@ -10,11 +10,17 @@ import { ServiceError } from '../services/contracts'
 const props = defineProps<{ services: ApiServices }>()
 const mode = ref<'login' | 'register' | 'resend'>('login')
 const modeCopy = {
-  login: { title: 'Masuk', action: 'Masuk', description: '' },
+  login: {
+    title: 'Masuk',
+    action: 'Masuk',
+    pending: 'Sedang masuk…',
+    description: '',
+  },
   register: {
     title:
       props.services.mode === 'mock' ? 'Buat akun admin' : 'Buat akun anggota',
     action: 'Daftar',
+    pending: 'Sedang mendaftar…',
     description:
       props.services.mode === 'mock'
         ? 'Buat akun uji di perangkat ini, lalu masuk dengan email dan kata sandi yang sama.'
@@ -23,6 +29,7 @@ const modeCopy = {
   resend: {
     title: 'Kirim ulang verifikasi',
     action: 'Kirim verifikasi',
+    pending: 'Mengirim verifikasi…',
     description: 'Gunakan email dan kata sandi akun yang belum diverifikasi.',
   },
 }
@@ -249,11 +256,18 @@ async function submit() {
           Minimal 12 karakter, maksimal 72 byte UTF-8.
         </p>
       </div>
-      <button class="button button--primary" type="submit" :disabled="busy">
-        {{ busy ? 'Memproses…' : copy.action }}
+      <button
+        class="button button--primary"
+        type="submit"
+        :disabled="busy"
+        :aria-busy="busy"
+      >
+        <AppIcon v-if="busy" name="loading" />
+        {{ busy ? copy.pending : copy.action }}
       </button>
       <p v-if="error" role="alert" class="banner banner--error">{{ error }}</p>
     </form>
+    <span class="sr-only" role="status">{{ busy ? copy.pending : '' }}</span>
 
     <nav class="auth-actions" aria-label="Pilihan akun">
       <button
@@ -389,7 +403,7 @@ async function submit() {
 }
 .auth-form {
   display: grid;
-  gap: 14px;
+  gap: 10px;
 }
 .auth-field {
   position: relative;
@@ -472,11 +486,12 @@ async function submit() {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  margin-top: 18px;
+  gap: 4px;
+  margin-top: 12px;
 }
 .auth-actions .text-button {
-  padding: 3px 5px;
+  min-height: 44px;
+  padding: 8px 10px;
   border: 0;
   background: none;
   color: var(--auth-green);

@@ -434,6 +434,7 @@ onUnmounted(() => {
             'app-shell': true,
             'api-shell': true,
             'api-shell--auth': !user,
+            'api-shell--shipments': user && onShipmentList,
           }
     "
   >
@@ -502,6 +503,18 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.api-shell--shipments {
+  display: flex;
+  min-block-size: 100svh;
+  flex-direction: column;
+}
+
+.api-shell--shipments > main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
 .scroll-edge {
   position: fixed;
   z-index: 10;

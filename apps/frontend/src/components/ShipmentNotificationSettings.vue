@@ -113,18 +113,24 @@ onUnmounted(resetTest)
       </button>
     </div>
 
-    <p v-if="preferenceMessage" class="supporting" role="status">
+    <p
+      v-if="preferenceMessage"
+      class="supporting shipment-notification-settings__feedback"
+      role="status"
+    >
       {{ preferenceMessage }}
     </p>
 
-    <div class="shipment-notification-settings__test">
+    <details class="shipment-notification-settings__test">
+      <summary>Tes notifikasi</summary>
       <button
         type="button"
         class="button button--quiet"
-        :disabled="!enabled || !canTest || checkingPermission || !!testRequest"
+        v-if="canTest"
+        :disabled="!enabled || checkingPermission || !!testRequest"
         @click="testNotification"
       >
-        {{ testRequest ? 'Mengirim…' : 'Tes notifikasi' }}
+        {{ testRequest ? 'Mengirim…' : 'Kirim notifikasi tes' }}
       </button>
       <p v-if="!canTest" class="supporting">
         Tes notifikasi perangkat tersedia di aplikasi Android dan iOS.
@@ -133,28 +139,27 @@ onUnmounted(resetTest)
         Aktifkan notifikasi paket untuk menjalankan tes.
       </p>
       <p v-else class="supporting" role="status">{{ testMessage }}</p>
-    </div>
+    </details>
   </section>
 </template>
 
 <style scoped>
 .shipment-notification-settings {
   display: grid;
-  gap: 10px;
-  padding: 8px 4px 14px;
-  border-bottom: 1px solid #dfe3d8;
+  padding-block: 8px 4px;
 }
 
 .shipment-notification-settings__row {
   display: flex;
+  min-height: 52px;
   align-items: center;
-  gap: 14px;
+  gap: var(--settings-row-gap);
 }
 
 .shipment-notification-settings__icon {
   display: grid;
-  width: 32px;
-  height: 32px;
+  width: var(--settings-icon-size);
+  height: var(--settings-icon-size);
   flex: none;
   place-items: center;
   color: #08744d;
@@ -228,10 +233,24 @@ onUnmounted(resetTest)
   transform: translateX(22px);
 }
 
-.shipment-notification-settings__test {
-  display: grid;
-  justify-items: start;
-  gap: 6px;
+.shipment-notification-settings__test,
+.shipment-notification-settings__feedback {
+  margin-inline-start: calc(
+    var(--settings-icon-size) + var(--settings-row-gap)
+  );
+  color: #59665e;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.shipment-notification-settings__test summary {
+  min-height: 44px;
+  padding-block: 12px;
+  cursor: pointer;
+}
+
+.shipment-notification-settings__test p {
+  margin-block: 8px;
 }
 
 .shipment-notification-settings__switch:disabled {
