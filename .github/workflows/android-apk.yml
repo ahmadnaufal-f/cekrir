@@ -34,8 +34,9 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Install Android SDK packages
-        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-36 build-tools;35.0.0 build-tools;36.0.0
       - run: pnpm install --frozen-lockfile
       - name: Build and sync web assets
         run: pnpm --filter @cekrir/frontend cap:sync android
