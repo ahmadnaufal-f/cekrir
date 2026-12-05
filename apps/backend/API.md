@@ -77,9 +77,9 @@ The individual email endpoint allows an admin to send to themselves or to an act
 
 ### Expected packages
 
-Send `resi_number` and `courier` (`spx`), plus optional `sender_name` and `product_names`. The response includes the saved details and starts with `status: "pending"`. The number is normalized using the existing shipment rules. The API returns `409` if the signed-in account has no receiving location. Duplicate submissions of the same tracking number at the same location return the existing record.
+Send `resi_number` and `courier` (`spx`), plus optional `sender_name`, `product_names`, and `source` (`manual` or `screenshot`, default `manual`). Use `screenshot` when the user confirms the screenshot analysis result. The response includes the saved details and starts with `status: "pending"`. The number is normalized using the existing shipment rules. The API returns `409` if the signed-in account has no receiving location. Duplicate submissions of the same tracking number at the same location return the existing record unchanged, including its original source.
 
-The location owner and its members can see the expected package in `GET /api/v1/shipments` and `GET /api/v1/shipments/{shipment_id}`. Apply Alembic revision `20261125_0013` before deploying the backend that serves this route.
+The location owner and its members can see the expected package in `GET /api/v1/shipments` and `GET /api/v1/shipments/{shipment_id}`. Apply Alembic migrations through `20261205_0015` before deploying this version.
 
 ### Screenshot autofill
 

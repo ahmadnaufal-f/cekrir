@@ -154,6 +154,8 @@ export function createApiMock({
         })
       if (path === '/shipments/expected' && init?.method === 'POST') {
         if (
+          (body.source !== undefined &&
+            !['manual', 'screenshot'].includes(body.source)) ||
           body.courier !== 'spx' ||
           !/^[A-Za-z0-9-]{3,64}$/.test(body.resi_number?.trim() ?? '')
         )
@@ -170,11 +172,11 @@ export function createApiMock({
           resi_number: resiNumber,
           sender_name: body.sender_name,
           product_names: body.product_names,
-          source: 'manual',
+          source: body.source ?? 'manual',
           camera_id: null,
           status: 'pending',
           summary: 'Menunggu paket tiba.',
-          provider: 'manual',
+          provider: body.source ?? 'manual',
           history: [],
           created_at: now,
           checked_at: now,

@@ -30,7 +30,9 @@ function formatDate(value: string): string {
       <span>{{
         shipment.source === 'camera'
           ? `Camera · ${shipment.camera_id}`
-          : 'Added manually'
+          : shipment.source === 'screenshot'
+            ? 'Added from screenshot'
+            : 'Added manually'
       }}</span>
       <span>Checked {{ formatDate(shipment.checked_at) }}</span>
     </div>

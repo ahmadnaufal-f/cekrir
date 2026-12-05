@@ -40,6 +40,7 @@ class CameraCourierInput(CourierInput):
 
 class ExpectedPackageInput(ResiInput):
     courier: Literal["spx"]
+    source: Literal["manual", "screenshot"] = "manual"
     sender_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = (
         None
     )

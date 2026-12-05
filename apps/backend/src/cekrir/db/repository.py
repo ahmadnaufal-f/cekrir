@@ -114,10 +114,10 @@ class ShipmentRepository:
                 resi_number=payload.resi_number,
                 sender_name=payload.sender_name or None,
                 product_names=payload.product_names,
-                source=ShipmentSource.MANUAL,
+                source=ShipmentSource(payload.source),
                 status=ShipmentStatus.PENDING,
                 summary="Menunggu paket tiba.",
-                provider="manual",
+                provider=payload.source,
             )
             .on_conflict_do_nothing(index_elements=["courier", "resi_number", "location_id"])
             .returning(Shipment)

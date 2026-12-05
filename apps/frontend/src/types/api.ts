@@ -10,11 +10,13 @@ export interface TrackingEvent {
   location: string | null
 }
 
+export type ExpectedPackageSource = 'manual' | 'screenshot'
+
 export interface Shipment {
   id: string
   resi_number: string
   courier: string
-  source: 'manual' | 'camera'
+  source: ExpectedPackageSource | 'camera'
   camera_id: string | null
   status: ShipmentStatus
   summary: string
@@ -33,6 +35,7 @@ export interface ResiInput {
 }
 
 export interface ExpectedPackageInput extends ResiInput {
+  source?: ExpectedPackageSource
   courier: 'spx'
   sender_name: string | null
   product_names: string[]
