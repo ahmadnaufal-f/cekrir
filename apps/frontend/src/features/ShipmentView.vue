@@ -412,6 +412,7 @@ onUnmounted(() => {
         :on-refresh="refresh"
       >
         <DeliverySummaryCard
+          v-if="!emptyInventory"
           :compact="true"
           :query="totals ?? totalsQuery"
           :totals="totals"
@@ -445,7 +446,7 @@ onUnmounted(() => {
             >
               <img
                 class="shipment-inventory-empty__icon"
-                src="../assets/dashboard/parcel.webp"
+                :src="parcelArt"
                 alt=""
               />
               <h2 id="shipment-empty-title">{{ copy.emptyTitle }}</h2>
@@ -455,6 +456,7 @@ onUnmounted(() => {
                 type="button"
                 @click="addingPackage = true"
               >
+                <AppIcon name="plus" />
                 Tambah paket
               </button>
             </section>
@@ -759,6 +761,10 @@ onUnmounted(() => {
   padding-block-end: 0;
 }
 
+.shipment-list--empty :deep(.pull-to-refresh__content) {
+  min-height: 100%;
+}
+
 .shipment-list-panel__empty {
   align-items: flex-start;
   padding-inline: var(--card-inset);
@@ -768,6 +774,7 @@ onUnmounted(() => {
 .shipment-inventory-empty {
   display: flex;
   flex: 1;
+  min-height: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -777,9 +784,10 @@ onUnmounted(() => {
 }
 
 .shipment-inventory-empty__icon {
-  width: 2rem;
-  height: 2rem;
-  margin-bottom: 12px;
+  width: clamp(10rem, 48vw, 14rem);
+  height: auto;
+  aspect-ratio: 480 / 256;
+  margin-bottom: 16px;
   object-fit: contain;
 }
 
@@ -798,6 +806,9 @@ onUnmounted(() => {
 
 .shipment-inventory-empty__add {
   margin-top: 20px;
+  min-height: 48px;
+  padding-inline: 20px;
+  border-radius: 999px;
   justify-content: center;
 }
 
@@ -903,6 +914,36 @@ onUnmounted(() => {
   }
   .shipment-detail__hero {
     min-height: 150px;
+  }
+
+  .shipments-home {
+    --shipment-actions-bottom: calc(
+      clamp(64px, 9dvh, 92px) + env(safe-area-inset-bottom, 0px)
+    );
+  }
+
+  .shipment-list-panel {
+    padding-bottom: calc(var(--shipment-actions-bottom) + 78px);
+  }
+
+  .shipment-list--empty .shipment-list-panel {
+    padding-bottom: 0;
+  }
+
+  .shipment-actions {
+    gap: 10px;
+    padding-inline: 0;
+  }
+
+  .shipment-actions :deep(.search-input__control) {
+    min-height: 60px;
+    padding-inline: 18px 8px;
+  }
+
+  .shipment-actions__add {
+    flex-basis: 60px;
+    width: 60px;
+    height: 60px;
   }
 }
 

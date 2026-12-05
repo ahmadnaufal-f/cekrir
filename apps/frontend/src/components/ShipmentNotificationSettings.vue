@@ -146,12 +146,12 @@ onUnmounted(resetTest)
 <style scoped>
 .shipment-notification-settings {
   display: grid;
-  padding-block: 8px 4px;
+  padding-block: 10px 8px;
 }
 
 .shipment-notification-settings__row {
   display: flex;
-  min-height: 52px;
+  min-height: 58px;
   align-items: center;
   gap: var(--settings-row-gap);
 }
@@ -182,21 +182,21 @@ onUnmounted(resetTest)
 
 .shipment-notification-settings h2 {
   margin: 0;
-  color: #07563c;
+  color: #173c30;
   font-size: 1rem;
   line-height: 1.3;
 }
 
 .shipment-notification-settings__copy p {
   margin: 3px 0 0;
-  color: #59665e;
-  font-size: 0.78rem;
+  color: #66736b;
+  font-size: 0.84rem;
   line-height: 1.4;
 }
 
 .shipment-notification-settings__switch {
   display: grid;
-  width: 60px;
+  width: 54px;
   min-height: 44px;
   flex: none;
   place-items: center;
@@ -209,17 +209,17 @@ onUnmounted(resetTest)
 
 .shipment-notification-settings__switch span {
   display: flex;
-  width: 52px;
-  height: 30px;
+  width: 48px;
+  height: 28px;
   align-items: center;
   padding: 3px;
   border-radius: 999px;
-  background: #627366;
+  background: #77847c;
 }
 
 .shipment-notification-settings__switch span::before {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: #fffefa;
   content: '';
@@ -230,7 +230,7 @@ onUnmounted(resetTest)
 }
 
 .shipment-notification-settings__switch[aria-checked='true'] span::before {
-  transform: translateX(22px);
+  transform: translateX(20px);
 }
 
 .shipment-notification-settings__test,
@@ -238,15 +238,19 @@ onUnmounted(resetTest)
   margin-inline-start: calc(
     var(--settings-icon-size) + var(--settings-row-gap)
   );
-  color: #59665e;
+  color: #66736b;
   font-size: 0.8125rem;
   line-height: 1.4;
 }
 
 .shipment-notification-settings__test summary {
   min-height: 44px;
-  padding-block: 12px;
+  padding-block: 10px;
   cursor: pointer;
+}
+
+.shipment-notification-settings__test summary::marker {
+  color: #77847c;
 }
 
 .shipment-notification-settings__test p {
@@ -261,6 +265,10 @@ onUnmounted(resetTest)
 .shipment-notification-settings__test button:focus-visible {
   outline: 3px solid var(--focus-ring, #15805a);
   outline-offset: 2px;
+}
+
+.shipment-notification-settings__switch:focus-visible {
+  outline-offset: 0;
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -36,16 +36,16 @@ const liveStatus = computed(() =>
 
 <template>
   <section class="api-settings account-settings" aria-label="Pengaturan akun">
-    <article class="account-settings__profile">
-      <img :src="accountIllustration" alt="" />
-      <div class="account-settings__identity">
-        <h2>{{ accountName || user.email }}</h2>
-        <p v-if="accountName">{{ user.email }}</p>
-        <p>{{ user.role === 'admin' ? 'Admin' : 'Anggota' }}</p>
-      </div>
-    </article>
-
     <section class="account-settings__preferences" aria-label="Preferensi">
+      <article class="account-settings__profile">
+        <img :src="accountIllustration" alt="" />
+        <div class="account-settings__identity">
+          <h2>{{ accountName || user.email }}</h2>
+          <p v-if="accountName">{{ user.email }}</p>
+          <p>{{ user.role === 'admin' ? 'Admin' : 'Anggota' }}</p>
+        </div>
+      </article>
+
       <ShipmentNotificationSettings
         :enabled="notifications"
         :checking-permission="checkingNotificationPermission"
@@ -57,9 +57,9 @@ const liveStatus = computed(() =>
 
       <details class="account-settings__disclosure">
         <summary>
-          <span class="account-settings__service-icon" aria-hidden="true"
-            >✓</span
-          >
+          <span class="account-settings__service-icon" aria-hidden="true">
+            <AppIcon name="book" />
+          </span>
           <span>Ketersediaan layanan</span>
           <AppIcon class="account-settings__chevron" name="next" />
         </summary>
@@ -75,6 +75,20 @@ const liveStatus = computed(() =>
           <p>Pembaruan langsung: {{ liveStatus }}.</p>
         </div>
       </details>
+
+      <details class="account-settings__disclosure account-settings__session">
+        <summary>
+          <span class="account-settings__service-icon" aria-hidden="true">
+            <AppIcon name="lock" />
+          </span>
+          <span>Informasi sesi</span>
+          <AppIcon class="account-settings__chevron" name="next" />
+        </summary>
+        <p class="account-settings__session-note">
+          Sesi disimpan sementara. Muat ulang halaman atau tutup aplikasi untuk
+          mengakhiri sesi lokal. Keluar tidak mencabut token di server.
+        </p>
+      </details>
     </section>
 
     <div class="account-settings__exit">
@@ -87,68 +101,61 @@ const liveStatus = computed(() =>
         <span>Keluar</span>
         <AppIcon class="account-settings__chevron" name="next" />
       </button>
-      <details class="account-settings__session">
-        <summary>Informasi sesi</summary>
-        <p class="account-settings__session-note">
-          Sesi disimpan sementara. Muat ulang halaman atau tutup aplikasi untuk
-          mengakhiri sesi lokal. Keluar tidak mencabut token di server.
-        </p>
-      </details>
     </div>
   </section>
 </template>
 
 <style scoped>
 .account-settings {
-  --settings-row-gap: 12px;
-  --settings-icon-size: 32px;
-  --settings-divider: #e2e6dc;
-  gap: 12px;
-  padding-block: 8px 24px;
-}
-
-.account-settings__profile,
-.account-settings__preferences,
-.account-settings__exit {
-  padding-inline: 14px;
-  border: 1px solid var(--settings-divider);
-  border-radius: 14px;
-  background: #fffefa;
+  --settings-row-gap: 14px;
+  --settings-icon-size: 36px;
+  --settings-divider: #e7e9e2;
+  gap: 18px;
+  padding-block: 4px 28px;
 }
 
 .account-settings__profile {
   display: flex;
-  min-height: 88px;
+  min-height: 94px;
   align-items: center;
-  gap: var(--settings-row-gap);
-  padding-block: 10px;
+  gap: 14px;
+  padding: 10px 0 14px;
+  border-bottom: 1px solid var(--settings-divider);
 }
 
 .account-settings__profile > img {
-  width: 64px;
-  height: 64px;
+  width: 52px;
+  height: 52px;
   flex: none;
   object-fit: contain;
 }
 
 .account-settings__identity {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .account-settings__identity h2 {
-  margin: 0 0 4px;
-  color: #07563c;
-  font-size: 1.12rem;
+  margin: 0 0 3px;
+  color: #173c30;
+  font-size: 1.05rem;
   line-height: 1.25;
-  overflow-wrap: anywhere;
 }
 
 .account-settings__identity p,
 .account-settings__service-copy p {
-  margin: 3px 0 0;
-  color: #475b51;
-  font-size: 0.92rem;
+  margin: 2px 0 0;
+  color: #66736b;
+  font-size: 0.875rem;
   line-height: 1.45;
+}
+
+.account-settings__preferences {
+  overflow: hidden;
+  border: 1px solid var(--settings-divider);
+  border-radius: 16px;
+  background: #fffefa;
+  padding-inline: 16px;
 }
 
 .account-settings__disclosure {
@@ -161,7 +168,7 @@ const liveStatus = computed(() =>
   align-items: center;
   gap: var(--settings-row-gap);
   padding-block: 6px;
-  color: #07563c;
+  color: #173c30;
   cursor: pointer;
   font-size: 1rem;
   font-weight: 700;
@@ -178,14 +185,20 @@ const liveStatus = computed(() =>
   flex: none;
   place-items: center;
   border-radius: 50%;
-  background: #eff6e7;
-  color: #5cab19;
+  background: #f1f5ef;
+  color: #39745b;
   font-size: 1.15rem;
+}
+
+.account-settings__service-icon :deep(.app-icon) {
+  width: 19px;
+  height: 19px;
 }
 
 .account-settings__chevron {
   margin-inline-start: auto;
-  color: #08744d;
+  color: #77847c;
+  transition: transform 160ms ease-out;
 }
 
 .account-settings__disclosure[open] > summary .account-settings__chevron {
@@ -203,18 +216,18 @@ const liveStatus = computed(() =>
 }
 
 .account-settings__exit {
-  padding-bottom: 4px;
+  padding-inline: 4px;
 }
 .account-settings__logout {
   display: flex;
   width: 100%;
-  min-height: 56px;
+  min-height: 48px;
   align-items: center;
   gap: var(--settings-row-gap);
   padding-block: 6px;
   border: 0;
   background: transparent;
-  color: #07563c;
+  color: #a13e36;
   cursor: pointer;
   font: inherit;
   font-size: 1rem;
@@ -223,33 +236,47 @@ const liveStatus = computed(() =>
 }
 
 .account-settings__logout img {
-  width: var(--settings-icon-size);
-  height: var(--settings-icon-size);
+  width: 28px;
+  height: 28px;
   object-fit: contain;
+  opacity: 0.8;
 }
 .account-settings__session {
-  margin-inline-start: calc(
-    var(--settings-icon-size) + var(--settings-row-gap)
-  );
   color: #59665e;
   font-size: 0.8125rem;
 }
 
-.account-settings__session summary {
-  display: list-item;
-  min-height: 44px;
-  padding-block: 10px;
-  cursor: pointer;
-}
-
 .account-settings__session-note {
-  margin: 6px 0 0;
+  margin: 0 0 14px;
+  padding-inline-start: calc(
+    var(--settings-icon-size) + var(--settings-row-gap)
+  );
   color: #59665e;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1.45;
 }
 .account-settings :focus-visible {
   outline: 3px solid var(--focus-ring, #15805a);
   outline-offset: 3px;
+}
+
+@media (max-width: 380px) {
+  .account-settings__preferences {
+    padding-inline: 12px;
+  }
+  .account-settings__profile > img {
+    width: 44px;
+    height: 44px;
+  }
+  .account-settings {
+    --settings-row-gap: 10px;
+    --settings-icon-size: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-settings__chevron {
+    transition: none;
+  }
 }
 </style>

@@ -184,6 +184,7 @@ async function submit() {
           name="full_name"
           placeholder="Nama lengkap"
           required
+          :disabled="busy"
           maxlength="200"
           autocomplete="name"
           :aria-invalid="!!errors.full_name"
@@ -203,6 +204,7 @@ async function submit() {
           type="email"
           placeholder="Email"
           required
+          :disabled="busy"
           maxlength="320"
           autocomplete="username"
           :aria-invalid="!!errors.email"
@@ -222,6 +224,7 @@ async function submit() {
           :type="passwordVisible ? 'text' : 'password'"
           placeholder="Kata sandi"
           required
+          :disabled="busy"
           :maxlength="mode === 'register' ? 72 : 256"
           :autocomplete="
             mode === 'register' ? 'new-password' : 'current-password'
@@ -238,6 +241,7 @@ async function submit() {
         <button
           class="show-password"
           type="button"
+          :disabled="busy"
           :aria-label="
             passwordVisible ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'
           "
@@ -262,12 +266,14 @@ async function submit() {
         :disabled="busy"
         :aria-busy="busy"
       >
-        <AppIcon v-if="busy" name="loading" />
+        <AppIcon v-if="busy" class="submit-spinner" name="loading" />
         {{ busy ? copy.pending : copy.action }}
       </button>
       <p v-if="error" role="alert" class="banner banner--error">{{ error }}</p>
     </form>
-    <span class="sr-only" role="status">{{ busy ? copy.pending : '' }}</span>
+    <span class="sr-only" role="status" aria-live="polite">{{
+      busy ? copy.pending : ''
+    }}</span>
 
     <nav class="auth-actions" aria-label="Pilihan akun">
       <button
@@ -280,7 +286,7 @@ async function submit() {
         Buat akun
       </button>
       <button
-        v-if="mode === 'login'"
+        v-if="mode === 'login' && services.mode !== 'mock'"
         class="text-button"
         type="button"
         :disabled="busy"
@@ -375,7 +381,7 @@ async function submit() {
   width: 150px;
 }
 .auth-title {
-  margin: 3px 0 20px;
+  margin: 3px 0 12px;
   color: var(--auth-dark);
   font-size: clamp(1.75rem, 7vw, 2.15rem);
   font-weight: 750;
@@ -403,7 +409,7 @@ async function submit() {
 }
 .auth-form {
   display: grid;
-  gap: 10px;
+  gap: 7px;
 }
 .auth-field {
   position: relative;
@@ -413,7 +419,9 @@ async function submit() {
 .auth-field input {
   box-sizing: border-box;
   width: 100%;
-  min-height: 56px;
+  height: 52px;
+  min-height: 0;
+  margin-bottom: 0;
   padding: 10px 14px 10px 56px;
   border: 1px solid var(--auth-border);
   border-radius: 15px;
@@ -430,12 +438,17 @@ async function submit() {
   border-color: var(--auth-green);
   outline: 2px solid #075c4022;
 }
+.auth-field input:disabled {
+  color: #536e62;
+  background: #f1f3ed;
+  cursor: progress;
+}
 .auth-field input[aria-invalid='true'] {
   border-color: #ac694f;
 }
 .field-icon {
   position: absolute;
-  top: 28px;
+  top: 26px;
   left: 18px;
   transform: translateY(-50%);
   color: #194d3c;
@@ -446,7 +459,7 @@ async function submit() {
 }
 .show-password {
   position: absolute;
-  top: 6px;
+  top: 4px;
   right: 6px;
   width: 44px;
   height: 44px;
@@ -455,6 +468,10 @@ async function submit() {
   background: transparent;
   border: 0;
   color: var(--auth-green);
+}
+.show-password:disabled {
+  opacity: 0.6;
+  cursor: progress;
 }
 .field-error,
 .field-help {
@@ -469,8 +486,12 @@ async function submit() {
   color: #52695f;
 }
 .auth-form .button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   min-height: 54px;
-  margin-top: 3px;
+  margin-top: 1px;
   border: 0;
   border-radius: 18px;
   background: var(--auth-green);
@@ -480,22 +501,30 @@ async function submit() {
   font-weight: 700;
 }
 .auth-form .button:disabled {
-  opacity: 0.65;
+  opacity: 1;
+  background: #064631;
+  cursor: progress;
+}
+.submit-spinner {
+  flex: 0 0 auto;
+  font-size: 1.2em;
 }
 .auth-actions {
   display: flex;
-  flex-direction: column;
+  flex-flow: row wrap;
   align-items: center;
-  gap: 4px;
-  margin-top: 12px;
+  justify-content: center;
+  gap: 2px 8px;
+  margin-top: 6px;
 }
 .auth-actions .text-button {
   min-height: 44px;
-  padding: 8px 10px;
+  padding: 8px 3px;
   border: 0;
   background: none;
   color: var(--auth-green);
   font: inherit;
+  font-size: 0.9375rem;
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -525,6 +554,11 @@ async function submit() {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+@media (max-width: 539px) {
+  .auth-shell {
+    padding-inline: clamp(4px, 2vw, 12px);
+  }
 }
 @media (min-width: 540px) {
   .auth-shell {
