@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core'
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { useInstallationOrder } from '../composables/useInstallationOrder'
 import type { InstallationService } from '../features/installation/contracts'
-import engineerIllustration from '../assets/installation-engineer.webp'
+import installationIllustration from '../assets/riri/device-installation.webp'
 import AppIcon from '../components/AppIcon.vue'
 
 const props = defineProps<{
@@ -104,10 +104,7 @@ function fieldError(name: keyof typeof address) {
       </header>
 
       <aside class="installation-order__aside">
-        <img
-          :src="engineerIllustration"
-          alt="Teknisi siap memasang perangkat dengan kotak perkakas"
-        />
+        <img :src="installationIllustration" width="1774" height="887" alt="" />
       </aside>
 
       <section class="installation-order__main">
@@ -820,9 +817,8 @@ function fieldError(name: keyof typeof address) {
 .installation-order__aside img {
   display: block;
   width: 100%;
-  aspect-ratio: 3 / 2;
-  object-fit: cover;
-  object-position: center;
+  aspect-ratio: 2 / 1;
+  object-fit: contain;
 }
 
 @keyframes installation-order-spin {

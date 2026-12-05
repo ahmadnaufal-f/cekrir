@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import outForDelivery from '../assets/riri/out-for-delivery.webp'
+import packageDelivered from '../assets/riri/package-delivered.webp'
 import AppIcon from '../components/AppIcon.vue'
 import BackButton from '../components/BackButton.vue'
 import DeliveryCard from '../components/DeliveryCard.vue'
@@ -80,6 +82,15 @@ const statusLabels = {
   delivered: 'Terkirim',
   exception: 'Kendala',
 }
+const statusIllustrations = {
+  pending: undefined,
+  in_transit: { src: outForDelivery, width: 1774, height: 887 },
+  delivered: { src: packageDelivered, width: 1536, height: 1024 },
+  exception: undefined,
+} satisfies Record<Shipment['status'], unknown>
+const selectedIllustration = computed(() =>
+  selected.value ? statusIllustrations[selected.value.status] : undefined,
+)
 let controller: AbortController | null = null
 let version = 0
 const title = computed(() => (props.id ? 'Detail paket' : 'Paket'))
@@ -268,12 +279,22 @@ onUnmounted(() => {
       </p>
       <template v-if="id">
         <article v-if="selected" class="panel api-detail">
-          <p class="eyebrow">
-            {{ courierName(selected.courier) }} ·
-            {{ statusLabels[selected.status] }}
-          </p>
-          <h2>{{ selected.resi_number }}</h2>
-          <p>{{ selected.summary }}</p>
+          <div class="shipment-detail-intro">
+            <div class="shipment-detail-intro__copy">
+              <p class="eyebrow">
+                {{ courierName(selected.courier) }} ·
+                {{ statusLabels[selected.status] }}
+              </p>
+              <h2>{{ selected.resi_number }}</h2>
+              <p>{{ selected.summary }}</p>
+            </div>
+            <img
+              v-if="selectedIllustration"
+              class="shipment-detail-intro__image"
+              v-bind="selectedIllustration"
+              alt=""
+            />
+          </div>
           <p v-if="selected.provider === 'demo'" class="banner">
             Pelacakan demo — contoh data, bukan hasil kurir langsung.
           </p>
@@ -453,6 +474,28 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.shipment-detail-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.shipment-detail-intro__copy {
+  flex: 1 1 240px;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shipment-detail-intro__image {
+  display: block;
+  width: min(100%, 224px);
+  height: auto;
+  margin-inline: auto;
+}
+
 .package-product-list {
   margin: 0;
   padding-inline-start: 1.25rem;
