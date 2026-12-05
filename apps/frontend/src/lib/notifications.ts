@@ -21,6 +21,10 @@ export function canSendDeviceNotification(): boolean {
   )
 }
 
+export async function hasNotificationPermission(): Promise<boolean> {
+  return (await LocalNotifications.checkPermissions()).display === 'granted'
+}
+
 export async function requestNotificationPermission(): Promise<boolean> {
   const { display } = await LocalNotifications.checkPermissions()
   if (display === 'granted') return true
@@ -82,8 +86,7 @@ export async function showPackageNotification(
   canDeliver: () => boolean,
 ) {
   if (!canSendDeviceNotification() || !canDeliver()) return
-  if ((await LocalNotifications.checkPermissions()).display !== 'granted')
-    return
+  if (!(await hasNotificationPermission())) return
 
   const hash = [...`${accountId}:${notification.id}`].reduce(
     (value, char) => (value * 31 + char.charCodeAt(0)) | 0,

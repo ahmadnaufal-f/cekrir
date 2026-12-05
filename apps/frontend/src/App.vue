@@ -8,12 +8,14 @@ import {
   shallowRef,
   watch,
 } from 'vue'
+import { Capacitor } from '@capacitor/core'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import type {
   ApiServices,
   PackageNotification,
   User,
 } from './features/api/contracts'
+import AppDialog from './components/AppDialog.vue'
 import AppHeader from './components/AppHeader.vue'
 import AppNavigation from './components/AppNavigation.vue'
 import IntroScreen from './screens/IntroScreen.vue'
@@ -24,6 +26,7 @@ import { useTouchPress } from './composables/useTouchPress'
 import { createDevicePushBridge } from './lib/push'
 import {
   canSendDeviceNotification,
+  hasNotificationPermission,
   listenForShipmentNotificationTaps,
   requestNotificationPermission,
   showPackageNotification,
@@ -109,6 +112,8 @@ const alert = shallowRef<PackageNotification | null>(null)
 const shipmentNotificationsEnabled = ref(true)
 const notificationPermissionRequest = shallowRef<symbol | null>(null)
 const notificationSettingMessage = ref('')
+const notificationPromptOpen = ref(false)
+let notificationPromptSession = 0
 const notice = ref('')
 const deviceCategory = shallowRef<DeviceCategory>('esp32')
 const registrationRequest = shallowRef<DeviceCategory | null>(null)
@@ -182,22 +187,40 @@ function readShipmentNotificationSetting(userId: string) {
     return true
   }
 }
+async function offerShipmentNotifications(accountId: string) {
+  if (Capacitor.getPlatform() !== 'android' || !canSendDeviceNotification())
+    return
+
+  const session = notificationPromptSession
+  const permitted = await hasNotificationPermission().catch(() => false)
+  if (session !== notificationPromptSession || user.value?.id !== accountId)
+    return
+
+  if (permitted && readShipmentNotificationSetting(accountId)) {
+    await push?.enable()
+    return
+  }
+  notificationPromptOpen.value = true
+}
+
 async function setShipmentNotifications(enabled: boolean) {
   const accountId = user.value?.id
   if (!accountId || notificationPermissionRequest.value) return
   notificationSettingMessage.value = ''
-  if (enabled && push) await push.enable()
-  if (enabled && canSendDeviceNotification()) {
+  if (enabled) {
     const request = Symbol()
     notificationPermissionRequest.value = request
     try {
-      const permitted = await requestNotificationPermission()
+      const permitted =
+        !canSendDeviceNotification() || (await requestNotificationPermission())
       if (notificationPermissionRequest.value !== request) return
       if (!permitted) {
         notificationSettingMessage.value =
           'Izinkan notifikasi Cekrir di pengaturan perangkat untuk mengaktifkan notifikasi paket.'
         return
       }
+      await push?.enable()
+      if (notificationPermissionRequest.value !== request) return
     } catch {
       if (notificationPermissionRequest.value === request)
         notificationSettingMessage.value =
@@ -210,7 +233,8 @@ async function setShipmentNotifications(enabled: boolean) {
   }
   if (user.value?.id !== accountId) return
   shipmentNotificationsEnabled.value = enabled
-  if (!enabled) alert.value = null
+  if (enabled) notificationPromptOpen.value = false
+  else alert.value = null
   try {
     localStorage.setItem(
       shipmentNotificationKey(accountId),
@@ -231,6 +255,10 @@ async function logout() {
 }
 const unsubscribe = services.subscribe((next) => {
   const previous = user.value
+  if (previous?.id !== next?.id) {
+    notificationPromptSession += 1
+    notificationPromptOpen.value = false
+  }
   user.value = next
   if (!next && previous) {
     notice.value = signingOut
@@ -240,6 +268,7 @@ const unsubscribe = services.subscribe((next) => {
     void router.replace(signingOut ? { name: 'login' } : loginRoute(route))
   }
   if (next && !previous) {
+    void offerShipmentNotifications(next.id)
     notice.value = ''
     deviceCategory.value = 'esp32'
     registrationRequest.value = null
@@ -391,6 +420,7 @@ onMounted(() => {
   )
 })
 onUnmounted(() => {
+  notificationPromptSession += 1
   push?.dispose()
   unsubscribe()
   disconnect?.()
@@ -470,11 +500,47 @@ onUnmounted(() => {
         aria-hidden="true"
       />
       <AppNavigation v-if="showNavigation" :scrolling="scrolling" />
+      <AppDialog
+        v-if="notificationPromptOpen && user && route.name !== 'login'"
+        title="Aktifkan notifikasi paket?"
+        description="Izinkan Cekrir menampilkan pemberitahuan saat paket tiba."
+        :busy="notificationPermissionRequest !== null"
+        @close="notificationPromptOpen = false"
+      >
+        <p v-if="notificationSettingMessage" class="supporting" role="status">
+          {{ notificationSettingMessage }}
+        </p>
+        <div class="notification-prompt-actions">
+          <button
+            type="button"
+            class="button button--quiet"
+            :disabled="notificationPermissionRequest !== null"
+            @click="notificationPromptOpen = false"
+          >
+            Nanti
+          </button>
+          <button
+            type="button"
+            class="button button--primary"
+            :disabled="notificationPermissionRequest !== null"
+            @click="setShipmentNotifications(true)"
+          >
+            Aktifkan
+          </button>
+        </div>
+      </AppDialog>
     </template>
   </div>
 </template>
 
 <style scoped>
+.notification-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .scroll-edge {
   position: fixed;
   z-index: 10;
