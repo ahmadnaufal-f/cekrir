@@ -2,10 +2,8 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import AppDialog from '../components/AppDialog.vue'
 import AppIcon from '../components/AppIcon.vue'
-import PageHeader from '../components/PageHeader.vue'
-import RefreshButton from '../components/RefreshButton.vue'
+import PullToRefresh from '../components/PullToRefresh.vue'
 import type { ApiServices, User } from './api/contracts'
-import { accountInitials } from '../lib/account-initials'
 import { errorMessage, ui } from '../lib/strings'
 import { ServiceError } from '../services/contracts'
 
@@ -18,7 +16,6 @@ const listError = ref('')
 const saveError = ref('')
 const notice = ref('')
 const pending = ref<User | null>(null)
-const number = new Intl.NumberFormat()
 const roleLabels = { admin: ui.admin, member: ui.member }
 const lastAdminMessage = 'Minimal satu admin aktif diperlukan.'
 const nextRole = computed(() =>
@@ -31,7 +28,6 @@ const members = computed(() =>
   items.value.map((user) => ({
     ...user,
     name: displayName(user),
-    initials: accountInitials(user.full_name),
     demotionBlocked: user.role === 'admin' && !hasOtherActiveAdmin(user),
   })),
 )
@@ -122,108 +118,67 @@ onUnmounted(() => {
 })
 </script>
 <template>
-  <section class="members-page" aria-labelledby="members-heading">
-    <PageHeader title="Pengguna dan peran" title-id="members-heading">
-      <template #actions>
-        <RefreshButton
-          class="members-page__refresh"
-          :loading="loading"
-          :disabled="loading || saving"
-          @click="load"
-        />
-      </template>
-      <p v-if="loaded" class="members-page__count">
-        {{ number.format(items.length) }} akun
+  <section class="members-page" aria-label="Daftar pengguna dan peran">
+    <PullToRefresh :busy="loading || saving" :on-refresh="load">
+      <div v-if="listError" class="banner banner--error" role="alert">
+        <p>{{ listError }}</p>
+        <button type="button" class="text-button" @click="load">
+          {{ ui.retry }}
+        </button>
+      </div>
+      <p v-if="notice" class="banner members-page__notice" role="status">
+        {{ notice }}
       </p>
-    </PageHeader>
+      <p
+        v-if="loading && !items.length"
+        class="panel members-page__state"
+        role="status"
+      >
+        Memuat pengguna… <AppIcon name="loading" />
+      </p>
+      <p
+        v-else-if="loaded && !items.length && !listError"
+        class="panel members-page__state"
+      >
+        Belum ada pengguna. <AppIcon name="users" />
+      </p>
 
-    <div v-if="listError" class="banner banner--error" role="alert">
-      <p>{{ listError }}</p>
-      <button type="button" class="text-button" @click="load">
-        {{ ui.retry }}
-      </button>
-    </div>
-    <p v-if="notice" class="banner members-page__notice" role="status">
-      {{ notice }}
-    </p>
-    <p
-      v-if="loading && !items.length"
-      class="panel members-page__state"
-      role="status"
-    >
-      Memuat pengguna… <AppIcon name="loading" />
-    </p>
-    <p
-      v-else-if="loaded && !items.length && !listError"
-      class="panel members-page__state"
-    >
-      Belum ada pengguna. <AppIcon name="users" />
-    </p>
-
-    <ul
-      v-if="members.length"
-      class="member-list"
-      aria-label="Daftar pengguna"
-      :aria-busy="loading"
-    >
-      <li v-for="member in members" :key="member.id" class="member-row">
-        <span class="member-row__avatar" aria-hidden="true">
-          <span v-if="member.initials">{{ member.initials }}</span>
-          <AppIcon v-else name="user" />
-        </span>
-        <div class="member-row__identity">
-          <h2>
-            {{ member.name }}
-            <span v-if="member.id === currentUserId" class="member-row__self"
-              >Anda</span
-            >
-          </h2>
-          <p v-if="member.name !== member.email">{{ member.email }}</p>
-        </div>
-        <div class="member-row__management">
-          <div class="member-row__metadata">
-            <span
-              class="member-row__role"
-              :class="{ 'member-row__role--admin': member.role === 'admin' }"
-            >
-              {{ roleLabels[member.role] }}
-            </span>
-            <span
-              class="member-row__status"
-              :class="{ 'member-row__status--active': member.is_active }"
-            >
-              {{ member.is_active ? 'Aktif' : 'Tidak aktif' }}
-            </span>
+      <ul
+        v-if="members.length"
+        class="member-list"
+        aria-label="Daftar pengguna"
+        :aria-busy="loading"
+      >
+        <li v-for="member in members" :key="member.id" class="member-row">
+          <span class="member-row__avatar" aria-hidden="true">
+            <img src="../assets/dashboard/anggota.webp" alt="" />
+          </span>
+          <div class="member-row__identity">
+            <h2>
+              {{ member.name }}
+              <span v-if="member.id === currentUserId" class="member-row__self"
+                >Anda</span
+              >
+            </h2>
+            <p v-if="member.name !== member.email">{{ member.email }}</p>
+            <p>
+              {{ roleLabels[member.role]
+              }}<span v-if="!member.is_active"> · Tidak aktif</span>
+            </p>
           </div>
           <button
+            v-if="!member.demotionBlocked"
+            class="member-row__action"
             type="button"
-            class="button button--quiet member-row__action"
             :aria-label="`Ubah peran ${member.name}`"
-            :aria-describedby="
-              member.demotionBlocked
-                ? `admin-role-note-${member.id}`
-                : undefined
-            "
-            :disabled="loading || saving || member.demotionBlocked"
+            :disabled="loading || saving"
             @click="openRoleChange(member, $event)"
           >
-            Ubah peran
+            <AppIcon name="edit" />
           </button>
-          <p
-            v-if="member.demotionBlocked"
-            :id="`admin-role-note-${member.id}`"
-            class="member-row__role-note"
-          >
-            {{ lastAdminMessage }}
-          </p>
-        </div>
-      </li>
-    </ul>
-    <p v-if="loaded" class="content-inset members-page__context">
-      Daftar akun digunakan bersama. Penambahan anggota per lokasi belum
-      tersedia.
-    </p>
-
+        </li>
+      </ul>
+    </PullToRefresh>
     <AppDialog
       v-if="pending"
       :title="`Ubah peran ${displayName(pending)}?`"
@@ -279,13 +234,6 @@ onUnmounted(() => {
   padding-inline: var(--card-inset);
 }
 
-.members-page__context {
-  margin-top: 14px;
-  color: var(--muted);
-  font-size: 0.875rem;
-  line-height: 1.6;
-}
-
 .members-page__state {
   display: flex;
   align-items: center;
@@ -296,39 +244,41 @@ onUnmounted(() => {
 .member-list {
   margin: 0;
   padding: 0;
-  border: 1px solid #dce2d8;
-  border-radius: 14px;
-  background: #fffefa;
   list-style: none;
+  display: grid;
+  gap: 10px;
 }
 
 .member-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'identity avatar'
-    'management management';
-  align-items: start;
+  grid-template-columns: 3.25rem minmax(0, 1fr) auto;
+  grid-template-areas: 'avatar identity action';
+  align-items: center;
   gap: 4px 12px;
-  padding: 14px var(--card-inset);
-}
-
-.member-row + .member-row {
-  border-top: 1px solid #e4e8df;
+  padding: 12px 14px;
+  border: 1px solid #e6e5d9;
+  border-radius: 14px;
+  background: #fffefa;
 }
 
 .member-row__avatar {
   grid-area: avatar;
   display: grid;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 3rem;
+  height: 3rem;
   place-items: center;
-  border: 1px solid #dce2d8;
-  border-radius: 50%;
-  background: #e9eedf;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #f5ecdb;
   color: var(--accent);
   font-size: 0.8125rem;
   font-weight: 700;
+}
+
+.member-row__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .member-row__identity {
@@ -357,75 +307,20 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
-.member-row__management,
-.member-row__metadata {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  min-width: 0;
-}
-
-.member-row__management {
-  grid-area: management;
-  justify-content: space-between;
-}
-
-.member-row__role,
-.member-row__status {
-  color: var(--muted);
-  font-size: 0.75rem;
-  line-height: 1.45;
-}
-
-.member-row__role {
-  padding: 4px 8px;
-  border-radius: 999px;
-  background: #f0f2e9;
-  font-weight: 650;
-}
-
-.member-row__role--admin {
-  background: #e2eee4;
-  color: var(--accent);
-}
-
-.member-row__status::before {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-inline-end: 5px;
-  border-radius: 50%;
-  background: #8a9489;
-  vertical-align: 0.1em;
-  content: '';
-}
-
-.member-row__status--active::before {
-  background: #4c7953;
-}
-
 .member-row__action {
-  max-width: 100%;
-  padding: 8px 12px;
+  grid-area: action;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
   border-radius: 8px;
+  background: transparent;
   color: var(--accent);
-  font-size: 0.8125rem;
-  font-weight: 650;
-  overflow-wrap: anywhere;
 }
-
-.member-row__action:hover:not(:disabled) {
-  background-color: #e2eadd;
+.member-row__action:hover {
+  background: #edf2e7;
 }
-
-.member-row__role-note {
-  flex-basis: 100%;
-  color: var(--muted);
-  font-size: 0.8125rem;
-  line-height: 1.45;
-}
-
 .role-change {
   display: flex;
   flex-wrap: wrap;
@@ -464,11 +359,11 @@ onUnmounted(() => {
 
 @media (min-width: 700px) {
   .member-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 16rem) auto;
-    grid-template-areas: 'identity management avatar';
+    grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+    grid-template-areas: 'avatar identity action';
     align-items: center;
     gap: 14px;
-    padding-block: 16px;
+    padding: 14px 16px;
   }
 }
 </style>

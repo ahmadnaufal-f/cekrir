@@ -101,13 +101,8 @@ onUnmounted(() => {
   <section
     class="device-guide content-inset"
     :class="`device-guide--${kind}`"
-    :aria-labelledby="`${kind}-guide-title`"
+    :aria-label="copy.title"
   >
-    <header class="device-guide__header">
-      <h2 :id="`${kind}-guide-title`">{{ deviceGuideCopy.common.title }}</h2>
-      <AppIcon :name="kind === 'esp32' ? 'device' : 'camera'" />
-    </header>
-
     <p v-if="!isAdmin" class="device-guide__notice" role="alert">
       {{ deviceGuideCopy.common.adminOnly }}
     </p>
@@ -165,29 +160,10 @@ onUnmounted(() => {
 
 <style scoped>
 .device-guide {
-  margin-top: 24px;
-  padding-block-start: 20px;
+  margin-top: 14px;
+  padding-block-start: 12px;
   border-top: 1px solid #dce3d7;
   color: #233d37;
-}
-
-.device-guide__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.device-guide__header h2 {
-  font-size: 1.0625rem;
-  font-weight: 680;
-  letter-spacing: -0.02em;
-}
-
-.device-guide__header :deep(.app-icon) {
-  width: 1.25rem;
-  height: 1.25rem;
-  color: #536c53;
 }
 
 .device-guide__notice,

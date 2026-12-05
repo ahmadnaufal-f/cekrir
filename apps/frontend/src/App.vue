@@ -37,18 +37,25 @@ const router = useRouter()
 const route = useRoute()
 const shell = ref<HTMLElement | null>(null)
 useTouchPress(shell)
-const { canScrollUp, canScrollDown, scrolling } = useScrollImmersion(
+const { canScrollUp, canScrollDown } = useScrollImmersion(
   shell,
   () => route.fullPath,
 )
 const user = shallowRef<User | null>(services.user())
-const accountName = computed(() => user.value?.full_name?.trim())
 const isAdmin = computed(() => user.value?.role === 'admin')
-const modeLabel = computed(() =>
-  services.mode === 'mock' ? 'Demo · data simulasi' : 'Mode live',
-)
 const onShipmentList = computed(() => route.name === 'shipments')
-const inSettings = computed(() => route.name === 'settings')
+const sectionTitle = computed(() => {
+  switch (route.name) {
+    case 'settings':
+      return 'Pengaturan'
+    case 'devices':
+      return 'Perangkat'
+    case 'members':
+      return 'Anggota'
+    default:
+      return ''
+  }
+})
 const locationId = computed(() => (user.value ? services.locationId?.() : null))
 const introKey = computed(() =>
   user.value && onShipmentList.value
@@ -106,6 +113,7 @@ const pushState = push?.state
 const revision = ref(0)
 const liveStatus = ref('unavailable')
 const alert = shallowRef<PackageNotification | null>(null)
+const drawerOpen = ref(false)
 const shipmentNotificationsEnabled = ref(true)
 const notificationPermissionRequest = shallowRef<symbol | null>(null)
 const notificationSettingMessage = ref('')
@@ -120,9 +128,7 @@ const inFocusedPage = computed(
       route.name === 'installation-order' ||
       (isAdmin.value && !!guideKind.value)),
 )
-const showNavigation = computed(
-  () => isAdmin.value && !inSettings.value && !inFocusedPage.value,
-)
+const showNavigation = computed(() => !!user.value && onShipmentList.value)
 const deviceServices = computed(
   () =>
     services.devices && {
@@ -138,8 +144,13 @@ function leaveDeviceGuide(register = false) {
   registrationRequest.value = register ? (guideKind.value ?? null) : null
   void router.push({ name: 'devices' })
 }
-function backFromSettings() {
-  if (router.options.history.state.settingsOpenedInApp) router.back()
+function backFromSection() {
+  if (
+    router.options.history.state.back === '/shipments' ||
+    (route.name === 'settings' &&
+      router.options.history.state.settingsOpenedInApp)
+  )
+    router.back()
   else void router.replace({ name: 'shipments' })
 }
 function backFromInstallation() {
@@ -148,6 +159,19 @@ function backFromInstallation() {
 }
 function focusMain() {
   document.getElementById('main-content')?.focus()
+}
+function closeDrawer(restoreFocus = true) {
+  const wasOpen = drawerOpen.value
+  drawerOpen.value = false
+  if (wasOpen && restoreFocus) {
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLButtonElement>('.site-header__menu')?.focus(),
+    )
+  }
+}
+function logoutFromDrawer() {
+  closeDrawer(false)
+  void logout()
 }
 function shipmentLocation(shipmentId: string) {
   return { name: 'shipment-detail', params: { id: shipmentId } }
@@ -299,6 +323,7 @@ watch(
 watch(
   () => route.fullPath,
   () => {
+    closeDrawer(false)
     if (route.name !== 'devices') registrationRequest.value = null
     document.getElementById('main-content')?.focus({ preventScroll: true })
   },
@@ -409,7 +434,7 @@ onUnmounted(() => {
             'app-shell': true,
             'api-shell': true,
             'api-shell--auth': !user,
-            'api-shell--with-nav': showNavigation,
+            'api-shell--shipments': user && onShipmentList,
           }
     "
   >
@@ -419,14 +444,12 @@ onUnmounted(() => {
         >Lewati ke konten</a
       >
       <AppHeader
-        v-if="!inFocusedPage"
-        :key="user?.id ?? 'signed-out'"
-        :signed-in="!!user"
-        :display-name="accountName"
-        :account-current="inSettings"
-        :mode-label="modeLabel"
-        @back="backFromSettings"
-        @logout="logout"
+        v-if="user && !inFocusedPage"
+        :key="user.id"
+        :section-title="sectionTitle"
+        :menu-open="drawerOpen"
+        @back="backFromSection"
+        @menu="drawerOpen = true"
       />
       <p v-if="notice" class="banner" role="status">{{ notice }}</p>
       <aside v-if="pushState?.banner && user" class="banner" role="status">
@@ -469,12 +492,30 @@ onUnmounted(() => {
         class="scroll-edge scroll-edge--bottom"
         aria-hidden="true"
       />
-      <AppNavigation v-if="showNavigation" :scrolling="scrolling" />
+      <AppNavigation
+        :open="drawerOpen && showNavigation"
+        :is-admin="isAdmin"
+        @close="closeDrawer()"
+        @logout="logoutFromDrawer"
+      />
     </template>
   </div>
 </template>
 
 <style scoped>
+.api-shell--shipments {
+  display: flex;
+  min-block-size: 100svh;
+  flex-direction: column;
+}
+
+.api-shell--shipments > main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
 .scroll-edge {
   position: fixed;
   z-index: 10;
@@ -492,5 +533,8 @@ onUnmounted(() => {
   inset-block-end: 0;
   block-size: calc(14px + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(to top, rgb(0 0 0 / 22%), transparent);
+}
+:global(html:has(.api-shell)) {
+  background: #fffdf4;
 }
 </style>

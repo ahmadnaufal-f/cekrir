@@ -8,10 +8,12 @@ const props = withDefaults(
     description?: string
     busy?: boolean
     closeLabel?: string
+    presentation?: 'dialog' | 'sheet'
   }>(),
   {
     busy: false,
     closeLabel: 'Tutup',
+    presentation: 'dialog',
   },
 )
 
@@ -107,6 +109,7 @@ function handleKeydown(event: KeyboardEvent) {
   <dialog
     ref="dialog"
     class="app-dialog"
+    :class="{ 'app-dialog--sheet': props.presentation === 'sheet' }"
     tabindex="-1"
     aria-modal="true"
     :aria-labelledby="titleId"
@@ -282,6 +285,46 @@ function handleKeydown(event: KeyboardEvent) {
   .app-dialog__body {
     padding-right: 18px;
     padding-left: 18px;
+  }
+}
+
+/* The sheet presentation is opt-in so existing dialogs keep their layout. */
+@media (max-width: 600px) {
+  .app-dialog--sheet {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100vh - env(safe-area-inset-top, 0px));
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px));
+    margin: 0 auto;
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -8px 30px rgb(23 42 34 / 18%);
+  }
+
+  .app-dialog--sheet .app-dialog__header {
+    padding: 18px 20px 12px;
+    border-bottom: 0;
+  }
+
+  .app-dialog--sheet .app-dialog__body {
+    padding: 8px 20px calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (max-width: 600px) {
+  .app-dialog--sheet[open] {
+    transition:
+      opacity var(--motion-dialog-enter) var(--ease-enter),
+      transform var(--motion-dialog-enter) var(--ease-enter);
+  }
+
+  @starting-style {
+    .app-dialog--sheet[open] {
+      transform: translateY(1rem);
+    }
   }
 }
 </style>

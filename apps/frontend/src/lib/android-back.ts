@@ -6,7 +6,7 @@ export async function registerAndroidBackButton(router: Router) {
   if (Capacitor.getPlatform() !== 'android') return
 
   await App.addListener('backButton', () => {
-    const dialog = document.querySelector('dialog.app-dialog[open]')
+    const dialog = document.querySelector('dialog[open]')
     if (dialog) {
       dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
       return
@@ -26,7 +26,11 @@ export async function registerAndroidBackButton(router: Router) {
     const route = router.currentRoute.value
     if (route.meta.guide || route.name === 'installation-order') {
       void router.replace({ name: 'devices' })
-    } else if (route.name === 'shipment-detail' || route.name === 'settings') {
+    } else if (
+      ['shipment-detail', 'settings', 'devices', 'members'].includes(
+        String(route.name),
+      )
+    ) {
       void router.replace({ name: 'shipments' })
     } else {
       void App.minimizeApp()
