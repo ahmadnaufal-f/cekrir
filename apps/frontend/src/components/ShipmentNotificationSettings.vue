@@ -83,12 +83,11 @@ onUnmounted(resetTest)
     aria-labelledby="shipment-notifications-title"
   >
     <div class="shipment-notification-settings__row">
-      <span class="shipment-notification-settings__icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24">
-          <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
-          <path d="M19 3v3m3-1-2 2" />
-        </svg>
-      </span>
+      <img
+        class="shipment-notification-settings__icon"
+        src="../assets/dashboard/notifikasi.webp"
+        alt=""
+      />
       <div class="shipment-notification-settings__copy">
         <h2 id="shipment-notifications-title">Notifikasi paket</h2>
         <p id="shipment-notifications-description" class="supporting">
@@ -157,22 +156,10 @@ onUnmounted(resetTest)
 }
 
 .shipment-notification-settings__icon {
-  display: grid;
   width: var(--settings-icon-size);
   height: var(--settings-icon-size);
   flex: none;
-  place-items: center;
-  color: #08744d;
-}
-
-.shipment-notification-settings__icon svg {
-  width: 29px;
-  height: 29px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.8;
+  object-fit: contain;
 }
 
 .shipment-notification-settings__copy {

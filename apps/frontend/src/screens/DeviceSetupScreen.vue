@@ -6,7 +6,7 @@ import DeviceSetupGuide from '../components/DeviceSetupGuide.vue'
 import SetupSteps from '../components/SetupSteps.vue'
 import ririSummary from '../assets/dashboard/riri-summary.webp'
 import perangkat from '../assets/dashboard/perangkat.webp'
-import cameraPhoto from '../assets/device-setup/courier-camera-position.png'
+import bardiCamera from '../assets/dashboard/cctv.webp'
 import { adminCopy } from '../lib/admin-copy'
 import { deviceGuideCopy } from '../lib/device-guide-copy'
 import {
@@ -91,7 +91,7 @@ watch(
     <div>
       <div class="device-setup-screen__hero" aria-hidden="true">
         <img :src="ririSummary" alt="" />
-        <img :src="kind === 'esp32' ? perangkat : cameraPhoto" alt="" />
+        <img :src="kind === 'esp32' ? perangkat : bardiCamera" alt="" />
       </div>
 
       <p class="guide-summary">{{ subtitle }}</p>
