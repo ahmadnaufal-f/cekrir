@@ -8,6 +8,35 @@ import type {
 import { createMockServices } from '../../services/mock'
 import { createInstallationMock } from '../installation/mock'
 
+interface MockAccount {
+  user: User
+  verifier: string
+}
+
+async function passwordVerifier(password: string, salt: string) {
+  const encode = new TextEncoder()
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encode.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  )
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      hash: 'SHA-256',
+      salt: encode.encode(salt),
+      iterations: 210000,
+    },
+    key,
+    256,
+  )
+  return Array.from(new Uint8Array(bits), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('')
+}
+
 export function createApiMock({
   simulateDetection = false,
   emptyDevices = false,
@@ -52,7 +81,12 @@ export function createApiMock({
     },
   ]
   let detectionPending = simulateDetection
-  const pending = new Set<string>()
+  const storageKey = 'cekrir:mock:accounts'
+  const storage = globalThis.window?.localStorage
+  const accounts: MockAccount[] = JSON.parse(
+    storage?.getItem(storageKey) ?? '[]',
+  )
+  users.push(...accounts.map((account) => account.user))
   const client = createApiClient({
     baseUrl: 'https://demo.invalid/api/v1',
     fetch: async (input, init) => {
@@ -76,24 +110,35 @@ export function createApiMock({
         user: value,
       })
       if (path === '/auth/register') {
-        if (
-          users.some((value) => value.email === body.email) ||
-          pending.has(body.email)
-        )
+        const id = crypto.randomUUID()
+        const verifier = await passwordVerifier(body.password, id)
+        if (users.some((value) => value.email === body.email))
           return response({ detail: 'Email is already registered' }, 409)
-        pending.add(body.email)
-        return response(
-          { detail: 'Check your email for a verification link.' },
-          201,
-        )
+        const user: User = {
+          id,
+          email: body.email,
+          full_name: body.full_name,
+          role: 'admin',
+          is_active: true,
+          created_at: new Date().toISOString(),
+        }
+        const account = { user, verifier }
+        storage?.setItem(storageKey, JSON.stringify([...accounts, account]))
+        accounts.push(account)
+        users.push(user)
+        return response({ detail: 'Mock account ready.' }, 201)
       }
       if (path === '/auth/resend-verification')
         return response({ detail: 'Check your email for a verification link.' })
       if (path === '/auth/login') {
         const match = users.find((value) => value.email === body.email)
-        return match && body.password === 'demo12345678'
-          ? response(pair(match))
-          : response({}, 401)
+        if (!match) return response({}, 401)
+        const account = accounts.find((item) => item.user.id === match.id)
+        const valid = account
+          ? (await passwordVerifier(body.password, match.id)) ===
+            account.verifier
+          : body.password === 'demo12345678'
+        return valid ? response(pair(match)) : response({}, 401)
       }
       if (path === '/auth/refresh') {
         const match = users.find((value) => value.id === body.refresh_token)

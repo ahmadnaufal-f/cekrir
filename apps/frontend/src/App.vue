@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import type {
   ApiServices,
@@ -8,7 +16,7 @@ import type {
 } from './features/api/contracts'
 import AppHeader from './components/AppHeader.vue'
 import AppNavigation from './components/AppNavigation.vue'
-import InstallationOfferDialog from './components/InstallationOfferDialog.vue'
+import IntroScreen from './screens/IntroScreen.vue'
 import ShipmentAlert from './components/ShipmentAlert.vue'
 import { createPushController } from './composables/usePush'
 import { useScrollImmersion } from './composables/useScrollImmersion'
@@ -42,18 +50,32 @@ const modeLabel = computed(() =>
 const onShipmentList = computed(() => route.name === 'shipments')
 const inSettings = computed(() => route.name === 'settings')
 const locationId = computed(() => (user.value ? services.locationId?.() : null))
-const installationOfferKey = computed(() => {
-  const account = user.value
-  const location = locationId.value
-  if (
-    account?.role !== 'admin' ||
-    !onShipmentList.value ||
-    !services.installation ||
-    !location
-  )
-    return null
-  return `cekrir:installation-offer:${services.mode}:${encodeURIComponent(account.id)}:${encodeURIComponent(location)}`
+const introKey = computed(() =>
+  user.value && onShipmentList.value
+    ? `cekrir:intro:${services.mode}:${encodeURIComponent(user.value.id)}`
+    : null,
+)
+const seenIntros = ref(new Set<string>())
+const showIntro = computed(() => {
+  const key = introKey.value
+  if (!key || seenIntros.value.has(key)) return false
+  try {
+    return localStorage.getItem(key) !== '1'
+  } catch {
+    return true
+  }
 })
+function finishIntro() {
+  const key = introKey.value
+  if (!key) return
+  seenIntros.value.add(key)
+  try {
+    localStorage.setItem(key, '1')
+  } catch {
+    // The session record covers devices with storage disabled.
+  }
+  void nextTick(focusMain)
+}
 const pushUser = computed(() =>
   user.value
     ? {
@@ -380,69 +402,75 @@ onUnmounted(() => {
 <template>
   <div
     ref="shell"
-    class="app-shell api-shell"
-    :class="{ 'api-shell--auth': !user, 'api-shell--with-nav': showNavigation }"
+    :class="
+      showIntro
+        ? undefined
+        : {
+            'app-shell': true,
+            'api-shell': true,
+            'api-shell--auth': !user,
+            'api-shell--with-nav': showNavigation,
+          }
+    "
   >
-    <a class="skip-link" href="#main-content" @click.prevent="focusMain"
-      >Lewati ke konten</a
-    >
-    <AppHeader
-      v-if="!inFocusedPage"
-      :key="user?.id ?? 'signed-out'"
-      :signed-in="!!user"
-      :display-name="accountName"
-      :account-current="inSettings"
-      :mode-label="modeLabel"
-      @back="backFromSettings"
-      @logout="logout"
-    />
-    <p v-if="notice" class="banner" role="status">{{ notice }}</p>
-    <aside v-if="pushState?.banner && user" class="banner" role="status">
-      Package notification
-      <button type="button" @click="push?.tapBanner()">Open</button>
-      <button type="button" @click="push?.dismissBanner()">Dismiss</button>
-    </aside>
-    <ShipmentAlert
-      v-if="alert && user && !onShipmentList"
-      :notification="alert"
-      @open="openShipmentAlert"
-      @dismiss="alert = null"
-    />
-    <main id="main-content" tabindex="-1">
-      <RouterView v-slot="{ Component }">
-        <component
-          :is="Component"
-          v-if="Component && screenBindings"
-          :key="screenKey"
-          v-bind="screenBindings"
-        >
-          <template v-if="onShipmentList" #after-summary>
-            <ShipmentAlert
-              v-if="alert"
-              :notification="alert"
-              @open="openShipmentAlert"
-              @dismiss="alert = null"
-            />
-          </template>
-        </component>
-      </RouterView>
-    </main>
-    <div
-      v-if="canScrollUp"
-      class="scroll-edge scroll-edge--top"
-      aria-hidden="true"
-    />
-    <div
-      v-if="canScrollDown"
-      class="scroll-edge scroll-edge--bottom"
-      aria-hidden="true"
-    />
-    <AppNavigation v-if="showNavigation" :scrolling="scrolling" />
-    <InstallationOfferDialog
-      v-if="installationOfferKey && services.devices"
-      :devices="services.devices"
-      :storage-key="installationOfferKey"
-    />
+    <IntroScreen v-if="showIntro" :key="introKey!" @finish="finishIntro" />
+    <template v-else>
+      <a class="skip-link" href="#main-content" @click.prevent="focusMain"
+        >Lewati ke konten</a
+      >
+      <AppHeader
+        v-if="!inFocusedPage"
+        :key="user?.id ?? 'signed-out'"
+        :signed-in="!!user"
+        :display-name="accountName"
+        :account-current="inSettings"
+        :mode-label="modeLabel"
+        @back="backFromSettings"
+        @logout="logout"
+      />
+      <p v-if="notice" class="banner" role="status">{{ notice }}</p>
+      <aside v-if="pushState?.banner && user" class="banner" role="status">
+        Package notification
+        <button type="button" @click="push?.tapBanner()">Open</button>
+        <button type="button" @click="push?.dismissBanner()">Dismiss</button>
+      </aside>
+      <ShipmentAlert
+        v-if="alert && user && !onShipmentList"
+        :notification="alert"
+        @open="openShipmentAlert"
+        @dismiss="alert = null"
+      />
+      <main id="main-content" tabindex="-1">
+        <RouterView v-slot="{ Component }">
+          <component
+            :is="Component"
+            v-if="Component && screenBindings"
+            :key="screenKey"
+            v-bind="screenBindings"
+          >
+            <template v-if="onShipmentList" #after-summary>
+              <ShipmentAlert
+                v-if="alert"
+                :notification="alert"
+                @open="openShipmentAlert"
+                @dismiss="alert = null"
+              />
+            </template>
+          </component>
+        </RouterView>
+      </main>
+      <div
+        v-if="canScrollUp"
+        class="scroll-edge scroll-edge--top"
+        aria-hidden="true"
+      />
+      <div
+        v-if="canScrollDown"
+        class="scroll-edge scroll-edge--bottom"
+        aria-hidden="true"
+      />
+      <AppNavigation v-if="showNavigation" :scrolling="scrolling" />
+    </template>
   </div>
 </template>
 
