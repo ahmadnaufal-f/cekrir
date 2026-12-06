@@ -2,6 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from cekrir.cctv_capture import CaptureError, capture_jpeg
@@ -9,12 +10,58 @@ from cekrir.db.session import get_session
 from cekrir.dependencies import get_user_id
 from cekrir.middleware import RequirePermission
 from cekrir.schemas import LocationRead
-from cekrir.services import devices, invitations, location_management
+from cekrir.services import devices, esp_cctv_capture, invitations, location_management
 from cekrir.validation.auth import EmailInput
 from cekrir.validation.devices import CctvCreate, CctvRead, CctvUpdate
 from cekrir.validation.locations import LocationCreate
 
 router = APIRouter(prefix="/api/v1/locations", tags=["locations"])
+
+
+@router.get(
+    "/{location_id}/cctv/{camera_id}/captures/{capture_id}",
+    dependencies=[Depends(RequirePermission("locations:manage"))],
+    response_class=FileResponse,
+    responses={200: {"content": {"image/jpeg": {}}}},
+)
+def read_esp_cctv_snapshot(
+    location_id: UUID,
+    camera_id: UUID,
+    capture_id: UUID,
+    request: Request,
+    admin_id: UUID = Depends(get_user_id),
+    session: Session = Depends(get_session),
+):
+    try:
+        location_management._owned_location(session, location_id, admin_id)
+        devices._cctv_at_location(session, location_id, camera_id)
+    except (devices.DeviceNotFound, location_management.LocationResourceNotFound) as exc:
+        raise HTTPException(404, str(exc)) from exc
+    path = esp_cctv_capture.snapshot_path(
+        request.app.state.settings.cctv_photo_dir, location_id, camera_id, capture_id
+    )
+    if not path.is_file():
+        raise HTTPException(404, "Snapshot is pending or unavailable")
+    return FileResponse(
+        path, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"}
+    )
+
+
+@router.get("/{location_id}/esp", dependencies=[Depends(RequirePermission("locations:manage"))])
+def get_location_esp(
+    location_id: UUID,
+    admin_id: UUID = Depends(get_user_id),
+    session: Session = Depends(get_session),
+):
+    try:
+        esp = devices.get_location_esp(session, admin_id, location_id)
+    except (devices.DeviceNotFound, location_management.LocationResourceNotFound) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {
+        "device_id": esp.device_id,
+        "location_id": esp.location_id,
+        "last_seen_at": esp.last_seen_at,
+    }
 
 
 @router.post(
