@@ -115,7 +115,7 @@ function deliveryCard(item: Shipment) {
   return {
     id: item.id,
     trackingNumber: item.resi_number,
-    courier: { code: item.courier, name: courierName(item.courier) },
+    courier: item.courier ? { code: item.courier, name: courierName(item.courier) } : null,
     scannedAt: item.created_at,
     photoState: 'unavailable' as const,
     trackingState: 'ready' as const,

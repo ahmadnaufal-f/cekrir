@@ -45,7 +45,7 @@ class ShipmentRead(TrackingSnapshot):
 
     id: UUID
     resi_number: str
-    courier: str
+    courier: str | None
     source: Literal["manual", "camera", "screenshot"]
     camera_id: str | None
     provider: str

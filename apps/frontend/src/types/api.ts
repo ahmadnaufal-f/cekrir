@@ -15,7 +15,7 @@ export type ExpectedPackageSource = 'manual' | 'screenshot'
 export interface Shipment {
   id: string
   resi_number: string
-  courier: string
+  courier: string | null
   source: ExpectedPackageSource | 'camera'
   camera_id: string | null
   status: ShipmentStatus

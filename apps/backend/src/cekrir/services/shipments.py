@@ -24,6 +24,10 @@ class ShipmentLocationUnavailable(Exception):
     pass
 
 
+class ShipmentCourierUnavailable(Exception):
+    pass
+
+
 def add_expected_package(
     session: Session, user_id: UUID, payload: ExpectedPackageInput
 ) -> tuple[PackageRead, bool]:
@@ -36,7 +40,7 @@ def add_expected_package(
 
 
 def register_shipment(
-    session: Session, payload: ResiInput, provider: TrackingProvider
+    session: Session, payload: ResiInput | DetectionInput, provider: TrackingProvider
 ) -> tuple[ShipmentRead, bool, NotificationRead | None]:
     repository = ShipmentRepository(session)
     existing = repository.find_shipment(payload)
@@ -61,6 +65,8 @@ def register_shipment(
 def refresh_shipment(
     session: Session, shipment: ShipmentRead, provider: TrackingProvider
 ) -> tuple[VisibleShipment, NotificationRead | None]:
+    if shipment.courier is None:
+        raise ShipmentCourierUnavailable("Courier is unknown; tracking cannot be refreshed")
     snapshot = provider.lookup(shipment.resi_number, shipment.courier)
     return ShipmentRepository(session).refresh(shipment.id, snapshot, provider.name)
 

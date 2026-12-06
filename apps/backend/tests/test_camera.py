@@ -138,16 +138,21 @@ def test_camera_metadata_is_validated(client):
         assert response.status_code == 422
 
 
-def test_missing_courier_returns_barcode_without_creating_shipment(client):
+def test_missing_courier_creates_and_reuses_shipment(client):
     frame = jpeg(barcode_image("CEKRIR001"))
+    ids = []
     for params in ({"camera_id": "door"}, {"camera_id": "door", "courier": ""}):
         response = client.post(ENDPOINT, params=params, content=frame, headers=HEADERS)
         assert response.status_code == 200
         detection = response.json()["detections"][0]
         assert detection["resi_number"] == "CEKRIR001"
-        assert detection["shipment_id"] is None
+        assert detection["shipment_id"] is not None
+        ids.append(detection["shipment_id"])
         assert detection["tracking"] is None
-    assert client.get("/api/v1/shipments").json() == []
+    assert ids[0] == ids[1]
+    shipments = client.get("/api/v1/shipments").json()
+    assert len(shipments) == 1
+    assert shipments[0]["courier"] is None
 
 
 def test_first_detection_looks_up_configured_courier_once(client):

@@ -12,5 +12,5 @@ http:
     type: none
   auth: none
 docs:
-  content: Choose a JPEG as the binary request body in Bruno. The ESP must be assigned to a location. No device key is needed only when staging and CEKRIR_STAGING_ALLOW_UNAUTHENTICATED_ESP are explicitly enabled. Limit 512 KiB.
+  content: Choose a JPEG as the binary request body in Bruno. The ESP must be assigned to a location. No device key is currently required. Limit 512 KiB. A courier is not required to save a shipment.
   type: text/markdown

@@ -197,3 +197,5 @@ def check_shipment(
         return shipments.check_shipment(session, shipment_id, user_id, provider, publisher)
     except shipments.ShipmentNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except shipments.ShipmentCourierUnavailable as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

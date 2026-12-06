@@ -70,11 +70,6 @@ def ingest_frame(
     if len(candidates) != 1:
         return CameraFrameResult(ambiguous=len(candidates) > 1)
     resi_number = next(iter(candidates.values()))
-    if metadata.courier is None:
-        # TODO: Identify the courier before creating or matching a shipment.
-        return CameraFrameResult(
-            detected_count=1, detections=[FrameDetection(resi_number=resi_number, created=False)]
-        )
     payload = DetectionInput(resi_number=resi_number, **metadata.model_dump())
     result = ingest_detection(session, payload, provider, publisher, settings)
     return CameraFrameResult(
