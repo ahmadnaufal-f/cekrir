@@ -1,0 +1,27 @@
+info:
+  name: List registered FCM devices
+  type: http
+  seq: 7
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/notifications/fcm?limit=100&offset=0"
+  headers:
+    - name: Authorization
+      value: "Bearer {{accessToken}}"
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Devices are listed without FCM tokens", function () {
+          expect(res.status).to.equal(200);
+          expect(res.body).to.be.an("array");
+          res.body.forEach(function (device) {
+            expect(device).to.have.property("device_id");
+            expect(device).to.have.property("user_id");
+            expect(device).to.have.property("location_ids").that.is.an("array");
+            expect(device).not.to.have.property("token");
+          });
+        });
+docs:
+  content: Platform admin only. Returns the registered device UUID, owner user UUID and email, and associated location UUIDs. FCM registration tokens are never returned. Use limit and offset to page through the devices. Registration does not guarantee a device is online or the token is still valid.
+  type: text/markdown

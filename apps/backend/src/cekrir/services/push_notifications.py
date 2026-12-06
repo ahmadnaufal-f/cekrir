@@ -35,6 +35,31 @@ class PushTokenConflict(Exception):
     pass
 
 
+class PushTestUnavailable(Exception):
+    pass
+
+
+def list_devices(session: Session, limit: int, offset: int) -> list[dict]:
+    """List registered devices without selecting or returning their FCM tokens."""
+    page = select(FcmDevice.id).order_by(FcmDevice.id).limit(limit).offset(offset)
+    rows = session.execute(
+        select(FcmDevice.id, FcmDevice.user_id, User.email, FcmDeviceLocation.location_id)
+        .join(User, User.id == FcmDevice.user_id)
+        .outerjoin(FcmDeviceLocation, FcmDeviceLocation.device_id == FcmDevice.id)
+        .where(FcmDevice.id.in_(page))
+        .order_by(FcmDevice.id, FcmDeviceLocation.location_id)
+    )
+    devices: dict[UUID, dict] = {}
+    for device_id, user_id, email, location_id in rows:
+        device = devices.setdefault(
+            device_id,
+            {"device_id": device_id, "user_id": user_id, "user_email": email, "location_ids": []},
+        )
+        if location_id is not None:
+            device["location_ids"].append(location_id)
+    return list(devices.values())
+
+
 def register_token(session: Session, user_id: UUID, payload: FcmRegistration) -> dict:
     membership = (
         select(LocationMember.location_id)
@@ -110,6 +135,31 @@ class PushNotificationPublisher:
                         name=self.app_name,
                     )
         return self.app
+
+    def send_test(self, session: Session, user_id: UUID, device_id: UUID) -> str:
+        """Ask FCM to deliver a test message only to the caller's registered device."""
+        device = session.scalar(
+            select(FcmDevice).where(FcmDevice.id == device_id, FcmDevice.user_id == user_id)
+        )
+        if device is None:
+            raise PushLocationNotFound("Push device not found")
+        if not self.settings.firebase_credentials_file:
+            raise PushTestUnavailable("Firebase is not configured")
+        try:
+            return messaging.send(
+                messaging.Message(
+                    token=device.token,
+                    notification=messaging.Notification(
+                        title="Cekrir test notification",
+                        body="The Cekrir backend sent this test through Firebase.",
+                    ),
+                    data={"type": "fcm.test"},
+                ),
+                app=self._app(),
+            )
+        except (exceptions.FirebaseError, ValueError, OSError) as exc:
+            logger.warning("FCM test send failed: %s", type(exc).__name__)
+            raise PushTestUnavailable("Firebase could not accept the test notification") from exc
 
     def publish(self, notification: NotificationRead) -> None:
         if notification.title != "Package arrived" or not self.settings.firebase_credentials_file:

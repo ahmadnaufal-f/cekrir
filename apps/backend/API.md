@@ -38,6 +38,8 @@ Except for health and the public authentication endpoints, send `Authorization: 
 | POST | `/api/v1/detections/frame?courier=jne&camera_id=door` | `detections:create` or ingestion key as described below | Raw JPEG body with `Content-Type: image/jpeg`; `courier` is optional. Without it, returns a barcode without creating or updating a shipment. |
 | GET | `/api/v1/notifications` | `notifications:read` | Returns notifications. Supports the same `limit` and `offset` rules as shipments. |
 | POST | `/api/v1/notifications/fcm` | `notifications:read` | JSON `token`, `location_id`; associates a push token with the authenticated user and an accessible location. |
+| GET | `/api/v1/notifications/fcm` | `users:read` | Platform admin only. Lists registered devices, owners and associated locations, without FCM tokens; supports `limit` and `offset`. |
+| POST | `/api/v1/notifications/fcm/{device_id}/test` | `notifications:read` | Staging only. Sends a test to the caller's registered device; HTTP 200 confirms FCM accepted the message, not that the device received it. |
 | POST | `/api/v1/notifications/fcm/unregister` | `notifications:read` | JSON `token`; removes the authenticated user's push registration. |
 | DELETE | `/api/v1/notifications/fcm/{device_id}` | `notifications:read` | Removes the authenticated user's push registration by its returned UUID. |
 | POST | `/api/v1/notifications/email` | `notifications:send` | JSON `user_id`, `subject`, `message`; requires `Idempotency-Key`. Sends to the authenticated admin or an active, verified member of a location the admin owns. Returns 404 for an unavailable recipient and 503 for delivery errors. |
