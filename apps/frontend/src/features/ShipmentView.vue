@@ -692,6 +692,7 @@ onUnmounted(() => {
   border: 1px solid #e2e1d5;
   border-radius: 18px;
   background: #fffefa;
+  font-size: .9rem;
 }
 .shipment-detail__disclosure summary {
   display: flex;
@@ -921,7 +922,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 680px) {
-  .shipment-detail-header,
   .shipment-detail {
     margin-inline: var(--page-inline, 16px);
   }

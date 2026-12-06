@@ -575,18 +575,6 @@ onUnmounted(() => {
           :device-key="deviceKey"
         />
       </section>
-      <details v-if="services" class="device-help">
-        <summary>Informasi perangkat</summary>
-        <p v-if="services.mode === 'mock'">
-          Perangkat dan pengaturannya disimulasikan.
-        </p>
-        <p>{{ copy.setupStatusNote }}</p>
-        <p>
-          {{
-            category === 'esp32' ? esp32Description : copy.camerasDescription
-          }}
-        </p>
-      </details>
       <DeviceRegistrationDialog
         v-if="
           services &&
@@ -760,6 +748,7 @@ onUnmounted(() => {
   gap: 8px;
   text-align: center;
   text-decoration: none;
+  border-radius: 50vh;
 }
 .device-panel__actions {
   display: grid;
