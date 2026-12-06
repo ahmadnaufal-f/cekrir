@@ -20,6 +20,21 @@ class InvalidCameraFrame(ValueError):
     pass
 
 
+def _scan_variants(image: Image.Image, enhanced: Image.Image):
+    """Scan full frames and overlapping regions without losing other barcodes."""
+    yield image
+    yield enhanced
+    width, height = image.size
+    if width < 600 or height < 400:
+        return
+    tile_width, tile_height = width // 2, height // 2
+    for x in (0, width // 6, width // 3, width - tile_width):
+        for y in (0, height // 4, height - tile_height):
+            box = (x, y, x + tile_width, y + tile_height)
+            yield image.crop(box)
+            yield enhanced.crop(box)
+
+
 def decode_frame(jpeg: bytes) -> list[str]:
     """Decode a bounded JPEG in memory; footage is never persisted."""
     if not jpeg or len(jpeg) > MAX_FRAME_BYTES:
@@ -50,7 +65,7 @@ def decode_frame(jpeg: bytes) -> list[str]:
             return list(
                 dict.fromkeys(
                     barcode.text
-                    for variant in (image, enhanced)
+                    for variant in _scan_variants(image, enhanced)
                     for barcode in zxingcpp.read_barcodes(variant, formats=BARCODE_FORMATS)
                     if barcode.valid
                 )

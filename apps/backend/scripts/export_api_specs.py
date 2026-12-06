@@ -35,7 +35,9 @@ def main() -> None:
                 continue
             operation["security"] = [{"BearerAuth": []}]
             if method == "post" and path == "/api/v1/devices/{device_id}/frames":
-                operation["security"] = [{"DeviceKey": []}]
+                operation["security"] = []
+            if method == "post" and path == "/api/v1/devices/{device_id}/cctv/{camera_id}/capture":
+                operation["security"] = []
             if method == "post" and path in {"/api/v1/detections", "/api/v1/detections/frame"}:
                 operation["security"].append({"IngestKey": []})
                 operation["description"] = (

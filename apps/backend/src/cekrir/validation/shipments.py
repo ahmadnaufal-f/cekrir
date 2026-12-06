@@ -25,10 +25,6 @@ class ResiInput(ResiNumberInput, CourierInput):
     pass
 
 
-class DetectionInput(ResiInput):
-    camera_id: str = Field(min_length=1, max_length=100)
-
-
 class CameraCourierInput(CourierInput):
     courier: str | None = Field(default=None, min_length=2, max_length=32, pattern=r"^[a-z0-9_-]+$")
 
@@ -36,6 +32,10 @@ class CameraCourierInput(CourierInput):
     @classmethod
     def empty_courier_is_none(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value
+
+
+class DetectionInput(ResiNumberInput, CameraCourierInput):
+    camera_id: str = Field(min_length=1, max_length=100)
 
 
 class ExpectedPackageInput(ResiInput):

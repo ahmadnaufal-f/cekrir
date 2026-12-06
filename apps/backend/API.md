@@ -31,11 +31,11 @@ Except for health and the public authentication endpoints, send `Authorization: 
 | POST | `/api/v1/shipments/analyze-screenshot` | `shipments:create` | Raw PNG, JPEG, or WebP. Returns extracted shipment fields for review. See [Screenshot autofill](#screenshot-autofill). |
 | GET | `/api/v1/locations/{location_id}/installation/orders/current` | `locations:manage` | Returns the current pending or unfulfilled paid installation order, or `null`. Requires the current location owner. |
 | GET | `/api/v1/locations/{location_id}/installation/orders/{order_id}` | `locations:manage` | Returns a location-scoped installation order for its current owner, or 404. |
-| POST | `/api/v1/shipments/{shipment_id}/refresh` | `shipments:refresh` | Refreshes tracking and returns the shipment; 404 if missing, 502 for provider failure. |
+| POST | `/api/v1/shipments/{shipment_id}/refresh` | `shipments:refresh` | Refreshes tracking and returns the shipment; 404 if missing, 422 if courier is unknown, 502 for provider failure. |
 | POST | `/api/v1/tracking/binderbyte` | `shipments:read` | JSON `resi_number`, optional `courier` (default `spx`) and `phone_last_five`; returns BinderByte summary, detail and history; 503 when unavailable or unconfigured. |
-| POST | `/api/v1/devices/{device_id}/frames?courier=jne` | `X-Device-Key` | Raw JPEG from the assigned ESP. The `courier` query parameter is optional; without it, return the barcode but do not create or update a shipment. Automatic tracking returns only the status to the device. |
+| POST | `/api/v1/devices/{device_id}/frames` | Public for now | Raw JPEG from a registered ESP ID. A single valid barcode creates or updates a shipment even without `courier`; the courier is stored as null when unknown. Automatic tracking requires a known courier. |
 | POST | `/api/v1/detections` | `detections:create` or ingestion key as described below | JSON `resi_number`, `courier`, `camera_id`; returns `created` and `shipment`. |
-| POST | `/api/v1/detections/frame?courier=jne&camera_id=door` | `detections:create` or ingestion key as described below | Raw JPEG body with `Content-Type: image/jpeg`; `courier` is optional. Without it, returns a barcode without creating or updating a shipment. |
+| POST | `/api/v1/detections/frame?camera_id=door` | `detections:create` or ingestion key as described below | Raw JPEG body with `Content-Type: image/jpeg`; `courier` is optional and unknown couriers are stored as null. |
 | GET | `/api/v1/notifications` | `notifications:read` | Returns notifications. Supports the same `limit` and `offset` rules as shipments. |
 | POST | `/api/v1/notifications/fcm` | `notifications:read` | JSON `token`, `location_id`; associates a push token with the authenticated user and an accessible location. |
 | GET | `/api/v1/notifications/fcm` | `users:read` | Platform admin only. Lists registered devices, owners and associated locations, without FCM tokens; supports `limit` and `offset`. |
@@ -65,7 +65,7 @@ Automatic BinderByte lookup is disabled while `CEKRIR_BINDERBYTE_DETECTION_COURI
 
 Payments are draft records only: no QRIS transaction or payment processing endpoint is implemented yet. Roles and permissions have no standalone CRUD endpoints. A location can have at most one ESP and any number of cameras. `onboarding_complete` becomes true after the assigned ESP makes an authenticated frame request. A matching physical detection sets the existing shipment to delivered without replacing its other details; a new barcode creates a delivered shipment. The configured CCTV details are stored for later use; registering a CCTV does not start a camera connection or scanning worker.
 
-Login and refresh report the oldest accessible location and its ESP ID, if any. Admins can list all their locations with `GET /api/v1/locations`. An unassigned member, or a location without an assigned ESP, receives null for the missing ID. An ESP ID alone does not grant access; only the location admin can issue its device key.
+Login and refresh report the oldest accessible location and its ESP ID, if any. Admins can list all their locations with `GET /api/v1/locations`. An unassigned member, or a location without an assigned ESP, receives null for the missing ID. ESP frame and CCTV capture requests currently accept a registered device ID without authentication; device key issuance is not required for those routes.
 
 See [device, push, and tracking setup](../../docs/device-onboarding.md) for the frontend and ESP flow, required secrets, Firebase setup, and BinderByte configuration.
 

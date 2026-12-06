@@ -21,7 +21,8 @@ export const indonesiaCouriers = [
   { code: 'wahana', name: 'Wahana' },
 ]
 
-export function courierName(code: string) {
+export function courierName(code: string | null) {
+  if (!code) return 'Kurir tidak diketahui'
   return (
     indonesiaCouriers.find((courier) => courier.code === code)?.name ??
     code.toUpperCase()
