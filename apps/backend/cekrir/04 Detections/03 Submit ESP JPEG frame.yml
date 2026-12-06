@@ -4,10 +4,8 @@ info:
   seq: 3
 http:
   method: POST
-  url: "{{baseUrl}}/api/v1/devices/{{espDeviceId}}/frames?courier=jne"
+  url: "{{baseUrl}}/api/v1/devices/{{espDeviceId}}/frames"
   headers:
-    - name: X-Device-Key
-      value: "{{deviceKey}}"
     - name: Content-Type
       value: image/jpeg
   body:
@@ -22,5 +20,5 @@ runtime:
           expect(res.body).to.have.property("detections").that.is.an("array");
         });
 docs:
-  content: Choose a JPEG file as the binary request body in Bruno before sending. A barcode may create or update a real shipment and send notifications. Maximum frame size is 512 KiB.
+  content: Choose a JPEG file as the binary request body in Bruno before sending. No device key is required; the ESP ID must be registered. A barcode may create or update a real shipment and send notifications. Maximum frame size is 512 KiB.
   type: text/markdown

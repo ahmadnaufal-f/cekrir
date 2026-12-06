@@ -56,6 +56,29 @@ SemaphoreHandle_t serialLock = nullptr;
 void lockSerial() { if (serialLock) xSemaphoreTake(serialLock, portMAX_DELAY); }
 void unlockSerial() { if (serialLock) xSemaphoreGive(serialLock); }
 
+// HTTPClient's stream API copies PSRAM-backed camera data into a small send buffer.
+class JpegPayloadStream : public Stream {
+ public:
+  JpegPayloadStream(const uint8_t* data, size_t size) : data_(data), size_(size) {}
+  int available() override { return static_cast<int>(size_ - position_); }
+  int read() override { return position_ < size_ ? data_[position_++] : -1; }
+  int peek() override { return position_ < size_ ? data_[position_] : -1; }
+  size_t write(uint8_t) override { return 0; }
+  size_t readBytes(char* buffer, size_t length) override {
+    const size_t remaining = size_ - position_;
+    const size_t count = length < remaining ? length : remaining;
+    memcpy(buffer, data_ + position_, count);
+    position_ += count;
+    return count;
+  }
+  size_t consumed() const { return position_; }
+
+ private:
+  const uint8_t* data_;
+  size_t size_;
+  size_t position_ = 0;
+};
+
 // Print a bounded response without buffering the entire body in RAM.
 class ResponseLog : public Stream {
  public:
@@ -271,14 +294,35 @@ void uploadFrame() {
   secure.setCACert(network_camera_config::kApiRootCa);
   bool started = tls ? http.begin(secure, url) : http.begin(plain, url);
   if (started) {
-    http.setConnectTimeout(5000);
-    http.setTimeout(15000);
+    // The ESP32 TLS client also uses the connection timeout as its write
+    // progress timeout; allow slow links more than five seconds to recover.
+    http.setConnectTimeout(30000);
+    http.setTimeout(30000);
+    http.setReuse(false);
     http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
     http.addHeader("Content-Type", "image/jpeg");
     if (strlen(network_camera_config::kDeviceKey))
       http.addHeader("X-Device-Key", network_camera_config::kDeviceKey);
-    int status = http.POST(frame->buf, frame->len);
+    JpegPayloadStream payload(frame->buf, frame->len);
+    const uint32_t requestStarted = millis();
+    int status = http.sendRequest("POST", &payload, frame->len);
+    Serial.printf("Frame request duration: %lu ms.\n", static_cast<unsigned long>(millis() - requestStarted));
     logHttpResult("Frame upload", http, status);
+    if (status < 0) {
+      Serial.printf("JPEG bytes read by HTTP client: %u of %u (not confirmed received).\n"
+                    "Wi-Fi status: %d; signal: %d dBm; free heap: %u bytes.\n",
+                    static_cast<unsigned>(payload.consumed()), static_cast<unsigned>(frame->len),
+                    static_cast<int>(WiFi.status()), WiFi.RSSI(),
+                    static_cast<unsigned>(ESP.getFreeHeap()));
+    }
+    if (status < 0 && tls) {
+      char error[160] = {};
+      const int tlsError = secure.lastError(error, sizeof(error));
+      // This library stores the socket descriptor on successful connection and
+      // does not update lastError after a write failure; only negative values
+      // represent connection/handshake errors.
+      if (tlsError < 0) Serial.printf("TLS connection error %d: %s\n", tlsError, error);
+    }
     http.end();
   } else Serial.println("Could not start HTTP request.");
   releaseFrame();
@@ -301,6 +345,7 @@ void setup() {
   setLight(0);
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
   WiFi.setAutoReconnect(true);
   WiFi.begin(network_camera_config::kWifiSsid, network_camera_config::kWifiPassword);
   if (String(network_camera_config::kApiBaseUrl).startsWith("https://") ||

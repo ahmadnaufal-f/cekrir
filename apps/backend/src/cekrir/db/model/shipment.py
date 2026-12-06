@@ -57,7 +57,7 @@ class Shipment(Base):
         server_default=text("gen_random_uuid()"),
     )
     resi_number: Mapped[str] = mapped_column(String(64), nullable=False)
-    courier: Mapped[str] = mapped_column(String(32), nullable=False)
+    courier: Mapped[str | None] = mapped_column(String(32), nullable=True)
     location_id: Mapped[UUID | None] = mapped_column(
         PgUUID(as_uuid=True), ForeignKey("locations.id", ondelete="CASCADE")
     )

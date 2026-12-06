@@ -1,5 +1,4 @@
 from io import BytesIO
-from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
@@ -9,49 +8,32 @@ import zxingcpp
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
-from pydantic import ValidationError
 
 from cekrir.config import Settings
 from cekrir.db.model import EspDevice, MidtransTransaction
 from cekrir.db.session import get_session
 from cekrir.dependencies import get_detection_settings, get_provider, get_publisher, get_user_id
+from cekrir.main import create_app
 from cekrir.middleware import RequirePermission
 from cekrir.routers.detections import device_router
 from cekrir.routers.locations import router as location_router
 from cekrir.routers.midtrans import router as midtrans_router
-from cekrir.schemas import CameraFrameResult
+from cekrir.schemas import CameraFrameResult, ShipmentRead
 from cekrir.services import devices, location_management, midtrans
 from cekrir.services.barcodes import decode_frame
-from cekrir.validation.device_auth import verified_esp
+from cekrir.validation.device_auth import registered_esp
 
 
-def test_staging_bypass_is_explicit_and_registered_only():
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None, staging_allow_unauthenticated_esp=True)
-    settings = Settings(
-        _env_file=None, environment="staging", staging_allow_unauthenticated_esp=True
-    )
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+def test_esp_lookup_requires_registered_id_but_no_key():
     location_id = uuid4()
     session = Mock()
     session.get.return_value = EspDevice(device_id="esp-1", location_id=location_id)
-    assert verified_esp("esp-1", request, session, None) == ("esp-1", location_id)
+    assert registered_esp("esp-1", session) == ("esp-1", location_id)
     assert session.get.return_value.last_seen_at is not None
     session.get.return_value = None
     with pytest.raises(HTTPException) as exc:
-        verified_esp("unknown", request, session, None)
+        registered_esp("unknown", session)
     assert exc.value.status_code == 404
-
-
-def test_production_esp_still_needs_valid_key():
-    request = SimpleNamespace(
-        app=SimpleNamespace(state=SimpleNamespace(settings=Settings(_env_file=None)))
-    )
-    session = Mock()
-    session.get.return_value = EspDevice(device_id="esp-1", location_id=uuid4())
-    with pytest.raises(HTTPException) as exc:
-        verified_esp("esp-1", request, session, None)
-    assert exc.value.status_code == 401
 
 
 def test_barcode_decoder_handles_jpeg_and_uses_grayscale_and_enhancement():
@@ -69,6 +51,23 @@ def test_barcode_decoder_handles_jpeg_and_uses_grayscale_and_enhancement():
     with patch("cekrir.services.barcodes.zxingcpp.read_barcodes", side_effect=read):
         assert decode_frame(output.getvalue()) == ["CEKRIR123456"]
     assert modes == ["L", "L"]
+
+
+def test_barcode_decoder_recovers_multiple_codes_when_full_frame_scan_misses():
+    image = Image.new("L", (1600, 1200), "white")
+    for number, position in (("11004708501238", (550, 100)), ("11004708501239", (550, 800))):
+        code = zxingcpp.create_barcode(number, zxingcpp.BarcodeFormat.Code128)
+        barcode = Image.fromarray(zxingcpp.write_barcode_to_image(code, scale=3)).convert("L")
+        image.paste(barcode, position)
+    output = BytesIO()
+    image.save(output, format="JPEG", quality=85)
+    real_read = zxingcpp.read_barcodes
+
+    def miss_full_frame(frame, **kwargs):
+        return [] if frame.size == image.size else real_read(frame, **kwargs)
+
+    with patch("cekrir.services.barcodes.zxingcpp.read_barcodes", side_effect=miss_full_frame):
+        assert set(decode_frame(output.getvalue())) == {"11004708501238", "11004708501239"}
 
 
 def test_midtrans_request_uses_server_key_and_sandbox_no_redirects():
@@ -185,6 +184,22 @@ def test_esp_frame_route_passes_registered_id_and_jpeg_to_ingestion():
     assert ingest.call_args.args[:2] == (b"jpeg", "esp-1")
 
 
+def test_main_app_allows_registered_esp_frame_without_credentials():
+    app = create_app(settings=Settings(_env_file=None), engine=Mock())
+    session = Mock()
+    session.get.return_value = EspDevice(device_id="esp-1", location_id=uuid4())
+    app.dependency_overrides[get_session] = lambda: session
+    app.dependency_overrides[get_provider] = lambda: Mock()
+    app.dependency_overrides[get_publisher] = lambda: Mock()
+    with patch("cekrir.services.detections.ingest_esp_frame", return_value=CameraFrameResult()):
+        response = TestClient(app).post(
+            "/api/v1/devices/esp-1/frames",
+            content=b"jpeg",
+            headers={"Content-Type": "image/jpeg"},
+        )
+    assert response.status_code == 200
+
+
 def test_staging_esp_route_decodes_a_real_barcode_without_a_courier():
     app = FastAPI()
     app.include_router(device_router)
@@ -201,14 +216,29 @@ def test_staging_esp_route_decodes_a_real_barcode_without_a_courier():
     picture = Image.fromarray(zxingcpp.write_barcode_to_image(code, scale=3))
     jpeg = BytesIO()
     picture.save(jpeg, format="JPEG", quality=85)
-    result = TestClient(app).post(
-        "/api/v1/devices/esp-1/frames",
-        content=jpeg.getvalue(),
-        headers={"Content-Type": "image/jpeg"},
+    shipment_id = uuid4()
+    saved = ShipmentRead(
+        id=shipment_id, resi_number="CEKRIR123456", courier=None, source="camera",
+        camera_id="esp-1", provider="device", status="delivered", summary="Detected",
+        created_at="2026-01-01T00:00:00Z", checked_at="2026-01-01T00:00:00Z",
+        last_detected_at=None, photo_status="not_requested", photo_captured_at=None,
     )
+    with (
+        patch(
+            "cekrir.services.detections.register_shipment", return_value=(saved, True, None)
+        ) as register,
+        patch("cekrir.routers.detections.schedule_photo"),
+    ):
+        result = TestClient(app).post(
+            "/api/v1/devices/esp-1/frames",
+            content=jpeg.getvalue(),
+            headers={"Content-Type": "image/jpeg"},
+        )
     assert result.status_code == 200
     assert result.json()["detections"][0]["resi_number"] == "CEKRIR123456"
-    assert result.json()["detections"][0]["shipment_id"] is None
+    assert result.json()["detections"][0]["shipment_id"] == str(shipment_id)
+    assert result.json()["detections"][0]["created"] is True
+    assert register.call_args.args[1].courier is None
 
 
 def test_midtrans_router_routes_and_enforces_input_and_permissions():

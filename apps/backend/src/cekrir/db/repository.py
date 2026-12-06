@@ -85,7 +85,7 @@ class ShipmentRepository:
         )
         return [NotificationRead.model_validate(row) for row in rows]
 
-    def find_shipment(self, payload: ResiInput) -> Shipment | None:
+    def find_shipment(self, payload: ResiInput | DetectionInput) -> Shipment | None:
         return self.session.scalar(
             select(Shipment).where(
                 Shipment.courier == payload.courier,
@@ -176,7 +176,7 @@ class ShipmentRepository:
             )
 
     def register(
-        self, payload: ResiInput, snapshot: TrackingSnapshot, provider: str
+        self, payload: ResiInput | DetectionInput, snapshot: TrackingSnapshot, provider: str
     ) -> tuple[ShipmentRead, bool, NotificationRead | None]:
         camera = isinstance(payload, DetectionInput)
         created_notification = None
@@ -275,7 +275,7 @@ class ShipmentRepository:
             ),
             title=title,
             message=(
-                f"{shipment.courier.upper()} | {shipment.resi_number}: "
+                f"{(shipment.courier or 'Unknown courier').upper()} | {shipment.resi_number}: "
                 f"{'Package detected at location' if arrived else shipment.summary}"
             ),
         )

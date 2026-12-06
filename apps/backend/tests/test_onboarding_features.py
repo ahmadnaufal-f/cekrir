@@ -135,14 +135,14 @@ def test_login_provision_device_and_register_fcm(client, database_url):
     assert result.headers["cache-control"] == "no-store"
     device_id, key = result.json()["device_id"], result.json()["device_key"]
     assert device_id == login["esp_device_id"]
-    # Authorization is checked before attempting to decode a JPEG.
+    # Registered ESP endpoints currently accept requests without a device key.
     url = f"/api/v1/devices/{device_id}/frames?courier=jne"
-    assert client.post(url, content=b"x", headers={"Content-Type": "image/jpeg"}).status_code == 401
+    assert client.post(url, content=b"x", headers={"Content-Type": "image/jpeg"}).status_code == 422
     assert (
         client.post(
             url, content=b"x", headers={"Content-Type": "image/jpeg", "X-Device-Key": "bad"}
         ).status_code
-        == 401
+        == 422
     )
     assert (
         client.post(
@@ -150,7 +150,7 @@ def test_login_provision_device_and_register_fcm(client, database_url):
         ).status_code
         == 422
     )
-    # A valid device credential updates its online state even if the frame is invalid.
+    # A registered device updates its online state even if the frame is invalid.
     assert (
         next(
             item
@@ -165,7 +165,7 @@ def test_login_provision_device_and_register_fcm(client, database_url):
         client.post(
             url, content=b"x", headers={"Content-Type": "image/jpeg", "X-Device-Key": key}
         ).status_code
-        == 401
+        == 422
     )
     assert (
         client.post(
