@@ -2,9 +2,16 @@
 import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { usePullToRefresh } from '../composables/usePullToRefresh'
-import { deliveryCopy as copy } from '../lib/delivery-copy'
 
-const props = defineProps<{ busy: boolean; onRefresh: () => Promise<void> }>()
+const props = defineProps<{
+  busy: boolean
+  onRefresh: () => Promise<void>
+  labels: {
+    pull: string
+    release: string
+    refreshing: string
+  }
+}>()
 const container = useTemplateRef<HTMLElement>('container')
 const { distance, armed, refreshing } = usePullToRefresh(container, {
   disabled: () => props.busy,
@@ -24,10 +31,10 @@ const showingRefresh = computed(
 )
 const label = computed(() =>
   showingRefresh.value
-    ? copy.pullRefreshing
+    ? props.labels.refreshing
     : armed.value
-      ? copy.pullRelease
-      : copy.pullHint,
+      ? props.labels.release
+      : props.labels.pull,
 )
 </script>
 
@@ -71,11 +78,13 @@ const label = computed(() =>
   display: flex;
   height: var(--content-offset);
   align-items: center;
+  justify-content: center;
   gap: 8px;
   overflow: hidden;
   color: #53675a;
   font-size: 0.8125rem;
   line-height: 1.5;
+  text-align: center;
   opacity: 0;
   pointer-events: none;
 }

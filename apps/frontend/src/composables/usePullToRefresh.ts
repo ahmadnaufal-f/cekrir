@@ -20,7 +20,7 @@ interface PullToRefreshOptions {
 }
 
 /**
- * Adds touch-only pull-to-refresh handling to a page's existing list container.
+ * Adds touch-only pull-to-refresh handling to a page's content container.
  * The element keeps its normal viewport scrolling; only a downward gesture that
  * starts at the top can claim touch movement.
  */

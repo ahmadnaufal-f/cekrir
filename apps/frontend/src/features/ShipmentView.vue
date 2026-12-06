@@ -10,7 +10,6 @@ import DeliveryCardSkeleton from '../components/DeliveryCardSkeleton.vue'
 import DeliverySummaryCard from '../components/DeliverySummaryCard.vue'
 import EmptyState from '../components/EmptyState.vue'
 import PullToRefresh from '../components/PullToRefresh.vue'
-import RefreshButton from '../components/RefreshButton.vue'
 import SearchInput from '../components/SearchInput.vue'
 import type { ApiServices, Shipment, User } from './api/contracts'
 import { deliveryCopy as copy } from '../lib/delivery-copy'
@@ -246,33 +245,27 @@ onUnmounted(() => {
       :key="id ?? undefined"
       :class="id ? 'focused-page__content' : 'shipments-home__content'"
     >
-      <header v-if="id" class="shipment-detail-header">
-        <BackButton label="Kembali ke semua paket" @click="emit('back')" />
-        <h1 id="shipments-title">Detail paket</h1>
-        <div class="shipment-detail-header__action">
-          <RefreshButton
-            :loading="busy"
-            :disabled="busy || mutation"
-            @click="refresh"
-          />
-        </div>
-      </header>
-      <AddPackageDialog
-        v-if="!id && addingPackage"
-        :analyze-screenshot="services.shipments.analyzeScreenshot"
-        :add-expected="services.shipments.addExpected"
-        :mock="services.mode === 'mock'"
-        @close="addingPackage = false"
-        @saved="openSavedPackage"
-      />
-      <p v-if="error" class="banner banner--error shipment-notice" role="alert">
-        {{ error }}
-        <button class="text-button" @click="load(true)">Coba lagi</button>
-      </p>
-      <p v-if="id && loading && !selected" class="content-inset" role="status">
-        Memuat paket…
-      </p>
-      <template v-if="id">
+      <PullToRefresh
+        v-if="id"
+        :busy="busy || mutation"
+        :on-refresh="refresh"
+        :labels="{
+          pull: copy.pullHint,
+          release: copy.pullRelease,
+          refreshing: copy.detailsRefreshing,
+        }"
+      >
+        <header class="shipment-detail-header">
+          <BackButton label="Kembali ke semua paket" @click="emit('back')" />
+          <h1 id="shipments-title">Detail paket</h1>
+        </header>
+        <p v-if="error" class="banner banner--error shipment-notice" role="alert">
+          {{ error }}
+          <button class="text-button" @click="load(true)">Coba lagi</button>
+        </p>
+        <p v-if="loading && !selected" class="content-inset" role="status">
+          Memuat paket…
+        </p>
         <article v-if="selected" class="shipment-detail">
           <section class="shipment-detail__hero" aria-label="Status paket">
             <div class="shipment-detail__identity">
@@ -407,12 +400,33 @@ onUnmounted(() => {
         <p v-else-if="!loading && !error" class="banner shipment-notice">
           Paket tidak ditemukan dalam daftar yang tersedia.
         </p>
-      </template>
+      </PullToRefresh>
+      <AddPackageDialog
+        v-if="!id && addingPackage"
+        :analyze-screenshot="services.shipments.analyzeScreenshot"
+        :add-expected="services.shipments.addExpected"
+        :mock="services.mode === 'mock'"
+        @close="addingPackage = false"
+        @saved="openSavedPackage"
+      />
+      <p
+        v-if="!id && error"
+        class="banner banner--error shipment-notice"
+        role="alert"
+      >
+        {{ error }}
+        <button class="text-button" @click="load(true)">Coba lagi</button>
+      </p>
       <PullToRefresh
-        v-else
+        v-if="!id"
         :class="{ 'shipment-list--empty': emptyInventory }"
         :busy="busy"
         :on-refresh="refresh"
+        :labels="{
+          pull: copy.pullHint,
+          release: copy.pullRelease,
+          refreshing: copy.pullRefreshing,
+        }"
       >
         <DeliverySummaryCard
           v-if="!emptyInventory"
@@ -554,10 +568,6 @@ onUnmounted(() => {
   margin: 0;
   font-size: 1.35rem;
   font-weight: 750;
-}
-
-.shipment-detail-header__action {
-  justify-self: end;
 }
 
 .shipment-detail {
