@@ -261,7 +261,11 @@ onUnmounted(() => {
           refreshing: copy.detailsRefreshing,
         }"
       >
-        <p v-if="error" class="banner banner--error shipment-notice" role="alert">
+        <p
+          v-if="error"
+          class="banner banner--error shipment-notice"
+          role="alert"
+        >
           {{ error }}
           <button class="text-button" @click="load(true)">Coba lagi</button>
         </p>
@@ -694,7 +698,7 @@ onUnmounted(() => {
   border: 1px solid #e2e1d5;
   border-radius: 18px;
   background: #fffefa;
-  font-size: .9rem;
+  font-size: 0.9rem;
 }
 .shipment-detail__disclosure summary {
   display: flex;

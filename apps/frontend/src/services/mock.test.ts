@@ -514,9 +514,8 @@ describe('mock services', () => {
     const { devices } = harness.services
     const { cameras } = await devices.registerCamera({ name: 'Kamera Teras' })
     const porch = cameras[0]!
-    const garage = (
-      await devices.registerCamera({ name: 'Kamera Garasi' })
-    ).cameras[1]!
+    const garage = (await devices.registerCamera({ name: 'Kamera Garasi' }))
+      .cameras[1]!
     const selected = await devices.selectCamera(porch.id)
 
     harness.controls.failNext('camera-removal')
