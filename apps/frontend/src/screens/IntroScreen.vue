@@ -1,12 +1,26 @@
 <script setup lang="ts">
-import { defineAsyncComponent, onMounted, ref, useTemplateRef } from 'vue'
+import {
+  defineAsyncComponent,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useTemplateRef,
+} from 'vue'
 
 const IntroAnimation = defineAsyncComponent(
   () => import('../components/IntroAnimation.vue'),
 )
 const emit = defineEmits<{ finish: [] }>()
 const screen = useTemplateRef<HTMLElement>('screen')
-onMounted(() => screen.value?.focus({ preventScroll: true }))
+const isVisible = ref(!document.hidden)
+function syncVisibility() {
+  isVisible.value = !document.hidden
+}
+onMounted(() => {
+  screen.value?.focus({ preventScroll: true })
+  document.addEventListener('visibilitychange', syncVisibility)
+})
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', syncVisibility))
 const slides = [
   {
     title: 'Lacak paket Anda',
@@ -28,6 +42,11 @@ const slides = [
   },
 ]
 const index = ref(0)
+function onProgressEnd(stepIndex: number) {
+  if (stepIndex !== index.value) return
+  if (index.value === slides.length - 1) emit('finish')
+  else index.value++
+}
 let touch: Touch | undefined
 function swipe(event: TouchEvent) {
   const start = touch
@@ -55,22 +74,52 @@ function swipe(event: TouchEvent) {
     tabindex="-1"
     aria-label="Selamat datang di Cekrir"
     @keydown.esc="emit('finish')"
+    @keydown.left="index = Math.max(0, index - 1)"
+    @keydown.right="index = Math.min(slides.length - 1, index + 1)"
     @cekrir-back="emit('finish')"
   >
     <div class="intro-layout">
-      <header>
-        <span class="brand"
-          ><img src="/package.svg" alt="" width="40" height="40" /><span
-            >Cekrir<span class="brand__dot">.</span></span
-          ></span
+      <header class="intro-header">
+        <div
+          class="intro-progress"
+          role="progressbar"
+          aria-label="Kemajuan pengenalan"
+          aria-valuemin="1"
+          :aria-valuemax="slides.length"
+          :aria-valuenow="index + 1"
+          :aria-valuetext="`Langkah ${index + 1} dari ${slides.length}`"
         >
-        <button
-          class="button button--quiet"
-          type="button"
-          @click="emit('finish')"
-        >
-          Lewati
-        </button>
+          <span
+            v-for="(_, stepIndex) in slides"
+            :key="stepIndex"
+            class="intro-progress__bar"
+            aria-hidden="true"
+          >
+            <span
+              class="intro-progress__fill"
+              :class="{
+                'intro-progress__fill--complete': stepIndex < index,
+                'intro-progress__fill--current': stepIndex === index,
+              }"
+              :style="{ animationPlayState: isVisible ? 'running' : 'paused' }"
+              @animationend="onProgressEnd(stepIndex)"
+            />
+          </span>
+        </div>
+        <div class="intro-header__controls">
+          <span class="brand"
+            ><img src="/package.svg" alt="" width="40" height="40" /><span
+              >Cekrir<span class="brand__dot">.</span></span
+            ></span
+          >
+          <button
+            class="button button--quiet"
+            type="button"
+            @click="emit('finish')"
+          >
+            Lewati
+          </button>
+        </div>
       </header>
       <div
         class="intro-slide"
@@ -86,23 +135,6 @@ function swipe(event: TouchEvent) {
           <h1>{{ slides[index].title }}</h1>
           <p>{{ slides[index].copy }}</p>
         </div>
-      </div>
-      <div class="intro-actions">
-        <button
-          v-if="index > 0"
-          type="button"
-          class="button button--quiet"
-          @click="index--"
-        >
-          Kembali
-        </button>
-        <button
-          type="button"
-          class="button button--primary"
-          @click="index === slides.length - 1 ? emit('finish') : index++"
-        >
-          {{ index === slides.length - 1 ? 'Mulai' : 'Berikutnya' }}
-        </button>
       </div>
     </div>
   </main>
@@ -128,8 +160,42 @@ function swipe(event: TouchEvent) {
   flex-direction: column;
   gap: 1.5rem;
 }
-header,
-.intro-actions {
+.intro-header {
+  display: grid;
+  gap: 0.75rem;
+}
+.intro-progress {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+.intro-progress__bar {
+  height: 0.25rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #d5dfd5;
+}
+.intro-progress__fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: #2f6b53;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.intro-progress__fill--complete {
+  transform: scaleX(1);
+}
+.intro-progress__fill--current {
+  animation: intro-fill 4s linear forwards;
+}
+@keyframes intro-fill {
+  to {
+    transform: scaleX(1);
+  }
+}
+.intro-header__controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -156,12 +222,16 @@ header,
   line-height: 1.55;
   color: #43594c;
 }
-.intro-actions .button {
-  min-height: 48px;
-}
-.intro-actions .button--primary {
-  flex: 1;
-  justify-content: center;
+@media (prefers-reduced-motion: reduce) {
+  .intro-progress__fill--current {
+    transform: scaleX(1);
+    animation-name: intro-hold;
+  }
+  @keyframes intro-hold {
+    to {
+      opacity: 1;
+    }
+  }
 }
 @media (orientation: landscape) and (max-height: 560px) {
   .intro-layout {
@@ -172,10 +242,6 @@ header,
     display: grid;
     grid-template-columns: 1fr 1fr;
     align-items: center;
-  }
-  .intro-actions {
-    align-self: end;
-    min-width: 12rem;
   }
 }
 </style>
