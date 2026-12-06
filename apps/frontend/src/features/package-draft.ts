@@ -37,22 +37,26 @@ export function isShopeeExpress(name: string) {
   return /^(spx|shopee e?xpress)( |$)/.test(normalized)
 }
 
-export function fillPackageDraft(
-  draft: PackageDraft,
+export function screenshotPackageDraft(
   result: ScreenshotAnalysis,
 ): PackageDraft {
-  const fill = (current: string, extracted: string | null) =>
-    current.trim() ? current : (extracted ?? '')
-
   return {
-    resiNumber: fill(draft.resiNumber, result.resi_number),
-    courier: fill(
-      draft.courier,
-      !result.courier_service || isShopeeExpress(result.courier_service)
-        ? 'spx'
-        : null,
-    ),
-    sender: fill(draft.sender, result.sender_name),
-    products: fill(draft.products, result.product_names.join('\n')),
+    resiNumber: result.resi_number ?? '',
+    courier: result.courier_service ?? '',
+    sender: result.sender_name ?? '',
+    products: result.product_names.join('\n'),
   }
+}
+export function isValidResi(value: string): boolean {
+  return /^[A-Za-z0-9-]{3,64}$/.test(value.trim())
+}
+export function screenshotIssues(draft: PackageDraft): string[] {
+  const issues: string[] = []
+  if (!draft.resiNumber.trim()) issues.push('Nomor resi tidak terbaca.')
+  else if (!isValidResi(draft.resiNumber))
+    issues.push('Nomor resi yang terbaca tidak valid.')
+  if (!draft.courier.trim()) issues.push('Kurir tidak terbaca.')
+  else if (!isShopeeExpress(draft.courier))
+    issues.push('Kurir yang terbaca belum didukung.')
+  return issues
 }

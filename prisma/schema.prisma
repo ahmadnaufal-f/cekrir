@@ -12,6 +12,7 @@ enum ShipmentStatus {
 enum ShipmentSource {
   manual
   camera
+  screenshot
 }
 
 model Shipment {

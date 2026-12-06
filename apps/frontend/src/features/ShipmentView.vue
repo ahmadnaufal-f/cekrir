@@ -81,6 +81,11 @@ const totals = computed<DeliveryTotals | null>((previous) => {
     receivedAllTime: received.length,
   }
 })
+const sourceLabels: Record<Shipment['source'], string> = {
+  camera: 'Kamera',
+  manual: 'Manual',
+  screenshot: 'Tangkapan layar',
+}
 const statusLabels = {
   pending: 'Menunggu',
   in_transit: 'Dalam perjalanan',
@@ -357,9 +362,7 @@ onUnmounted(() => {
               <dl class="api-facts">
                 <div>
                   <dt>Sumber</dt>
-                  <dd>
-                    {{ selected.source === 'camera' ? 'Kamera' : 'Manual' }}
-                  </dd>
+                  <dd>{{ sourceLabels[selected.source] }}</dd>
                 </div>
                 <div>
                   <dt>Ditambahkan</dt>

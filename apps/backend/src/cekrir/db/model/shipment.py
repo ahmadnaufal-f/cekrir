@@ -27,6 +27,7 @@ class ShipmentStatus(StrEnum):
 class ShipmentSource(StrEnum):
     MANUAL = "manual"
     CAMERA = "camera"
+    SCREENSHOT = "screenshot"
 
 
 class Shipment(Base):

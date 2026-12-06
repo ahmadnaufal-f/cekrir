@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {
-  onBeforeUnmount,
+  computed,
   nextTick,
+  onBeforeUnmount,
   ref,
   shallowRef,
   useId,
@@ -14,9 +15,10 @@ import TabSelector from '../components/TabSelector.vue'
 import { errorMessage } from '../lib/strings'
 import type { ApiServices } from './api/contracts'
 import {
-  fillPackageDraft,
   indonesiaCouriers,
-  isShopeeExpress,
+  isValidResi,
+  screenshotIssues,
+  screenshotPackageDraft,
   type PackageDraft,
 } from './package-draft'
 
@@ -43,21 +45,25 @@ const activeTab = ref('manual')
 const maxScreenshotBytes = 5 * 1024 * 1024
 const screenshotTypes = ['image/png', 'image/jpeg', 'image/webp']
 const picker = useTemplateRef<HTMLInputElement>('screenshot-picker')
-const resiInput = useTemplateRef<HTMLInputElement>('resi-input')
+const pickerButton = useTemplateRef<HTMLButtonElement>('picker-button')
+const reviewTitle = useTemplateRef<HTMLHeadingElement>('review-title')
 const file = shallowRef<File | null>(null)
 const preview = ref('')
 const busy = ref(false)
-const feedback = ref('')
 const error = ref('')
-const reviewNote = ref('')
+const screenshotDraft = ref<PackageDraft | null>(null)
 const saving = ref(false)
 const saveError = ref('')
+const screenshotSaveError = ref('')
 const draft = ref<PackageDraft>({
   resiNumber: '',
   courier: 'spx',
   sender: '',
   products: '',
 })
+const reviewIssues = computed(() =>
+  screenshotDraft.value ? screenshotIssues(screenshotDraft.value) : [],
+)
 let request: AbortController | null = null
 
 function clearScreenshot() {
@@ -67,8 +73,15 @@ function clearScreenshot() {
   file.value = null
   if (preview.value) URL.revokeObjectURL(preview.value)
   preview.value = ''
-  feedback.value = ''
   error.value = ''
+  screenshotDraft.value = null
+  screenshotSaveError.value = ''
+}
+
+async function removeScreenshot() {
+  clearScreenshot()
+  await nextTick()
+  pickerButton.value?.focus()
 }
 
 function selectScreenshot(event: Event) {
@@ -96,32 +109,17 @@ async function autofill() {
   const current = new AbortController()
   request = current
   busy.value = true
+  screenshotDraft.value = null
+  screenshotSaveError.value = ''
   error.value = ''
-  feedback.value = ''
   try {
     const result = await props.analyzeScreenshot(file.value, current.signal)
     if (request !== current) return
 
-    draft.value = fillPackageDraft(draft.value, result)
-    if (result.courier_service && !isShopeeExpress(result.courier_service)) {
-      draft.value.courier = ''
-      reviewNote.value =
-        'Kurir pada tangkapan layar belum didukung. Pilih Shopee Express jika sesuai dengan paket.'
-    } else {
-      reviewNote.value =
-        'Periksa detail dari tangkapan layar sebelum menyimpan.'
-    }
-    if (result.resi_number) {
-      activeTab.value = 'manual'
-      void nextTick(() => {
-        const input = resiInput.value
-        input?.focus({ preventScroll: true })
-        input?.scrollIntoView({ block: 'nearest' })
-      })
-    } else {
-      feedback.value =
-        'Nomor resi belum terbaca. Pilih tangkapan layar lain atau isi secara manual.'
-    }
+    screenshotDraft.value = screenshotPackageDraft(result)
+    await nextTick()
+    if (activeTab.value === 'ai' && request === current)
+      reviewTitle.value?.focus()
   } catch (cause) {
     if (request === current) error.value = errorMessage(cause)
   } finally {
@@ -132,21 +130,29 @@ async function autofill() {
   }
 }
 
-async function savePackage() {
+async function savePackage(automatic = false) {
   if (saving.value || busy.value) return
-  const resi = draft.value.resiNumber.trim()
-  const sender = draft.value.sender.trim()
-  const products = draft.value.products
+  const selectedDraft = automatic ? screenshotDraft.value : draft.value
+  if (!selectedDraft) return
+  const resi = selectedDraft.resiNumber.trim()
+  const sender = selectedDraft.sender.trim()
+  const products = selectedDraft.products
     .split('\n')
     .map((name) => name.trim())
     .filter(Boolean)
-  saveError.value = ''
-  if (!/^[A-Za-z0-9-]{3,64}$/.test(resi) || draft.value.courier !== 'spx') {
-    saveError.value = 'Isi nomor resi yang valid dan pilih Shopee Express.'
+  const targetError = automatic ? screenshotSaveError : saveError
+  targetError.value = ''
+  if (
+    !isValidResi(resi) ||
+    (automatic
+      ? reviewIssues.value.length > 0
+      : selectedDraft.courier !== 'spx')
+  ) {
+    targetError.value = 'Isi nomor resi yang valid dan pilih Shopee Express.'
     return
   }
   if (products.length > 20 || products.some((name) => [...name].length > 200)) {
-    saveError.value =
+    targetError.value =
       'Isi maksimal 20 nama produk, masing-masing hingga 200 karakter.'
     return
   }
@@ -158,10 +164,11 @@ async function savePackage() {
       courier: 'spx',
       sender_name: sender || null,
       product_names: products,
+      ...(automatic ? { source: 'screenshot' as const } : {}),
     })
     emit('saved', packageItem.id)
   } catch (cause) {
-    saveError.value = errorMessage(cause)
+    targetError.value = errorMessage(cause)
   } finally {
     saving.value = false
   }
@@ -192,12 +199,13 @@ onBeforeUnmount(clearScreenshot)
       role="tabpanel"
     >
       <div class="package-screenshot">
-        <p>
-          Unggah tangkapan layar pembelian yang menampilkan
-          <strong>nomor resi</strong>. Jika ada, sertakan nama kurir, nama
-          pengirim, dan informasi produk.
-        </p>
-        <p class="field-help">PNG, JPEG, atau WebP hingga 5 MiB.</p>
+        <template v-if="!file">
+          <p>
+            Pilih tangkapan layar yang menampilkan nomor resi dan nama kurir
+            Shopee Express.
+          </p>
+          <p class="field-help">PNG, JPEG, atau WebP hingga 5 MiB.</p>
+        </template>
         <input
           ref="screenshot-picker"
           type="file"
@@ -206,28 +214,32 @@ onBeforeUnmount(clearScreenshot)
           @change="selectScreenshot"
         />
         <button
+          v-if="!file"
+          ref="picker-button"
           class="button button--quiet package-screenshot__picker"
           type="button"
           @click="picker?.click()"
         >
           <AppIcon name="image" />
-          <span>{{ file ? 'Ganti gambar' : 'Pilih gambar' }}</span>
+          <span>Pilih gambar</span>
         </button>
-        <button
-          v-if="file"
-          class="text-button"
-          type="button"
-          @click="clearScreenshot"
-        >
-          Hapus gambar
-        </button>
-        <img
-          v-if="preview"
-          class="package-screenshot__preview"
-          :src="preview"
-          alt="Pratinjau tangkapan layar"
-        />
-        <template v-if="file">
+        <div v-if="preview" class="package-screenshot__image">
+          <img
+            class="package-screenshot__preview"
+            :src="preview"
+            alt="Pratinjau tangkapan layar"
+          />
+          <button
+            class="package-screenshot__remove"
+            type="button"
+            aria-label="Hapus gambar"
+            :disabled="saving"
+            @click="removeScreenshot"
+          >
+            <AppIcon name="close" />
+          </button>
+        </div>
+        <template v-if="file && !screenshotDraft">
           <p class="field-help">
             {{
               mock
@@ -236,18 +248,53 @@ onBeforeUnmount(clearScreenshot)
             }}
           </p>
           <button
-            class="button button--quiet"
+            class="button button--primary package-draft__done"
             type="button"
-            :disabled="busy"
+            :disabled="busy || saving"
+            aria-live="polite"
             @click="autofill"
           >
-            {{ error ? 'Coba lagi' : 'Isi detail dari gambar' }}
+            <AppIcon v-if="busy" name="loading" />
+            {{
+              busy
+                ? 'Sedang menganalisis…'
+                : error
+                  ? 'Coba lagi'
+                  : 'Analisa dengan AI'
+            }}
           </button>
         </template>
-        <p v-if="busy || feedback" class="field-help" role="status">
-          {{ busy ? 'Membaca tangkapan layar…' : feedback }}
-        </p>
         <p v-if="error" class="field-error" role="alert">{{ error }}</p>
+        <div v-if="screenshotDraft" class="package-screenshot__review">
+          <h3 ref="review-title" tabindex="-1">Hasil analisis</h3>
+          <dl>
+            <dt>Nomor resi</dt>
+            <dd>{{ screenshotDraft.resiNumber || 'Tidak terbaca' }}</dd>
+            <dt>Kurir</dt>
+            <dd>{{ screenshotDraft.courier || 'Tidak terbaca' }}</dd>
+            <dt>Nama pengirim</dt>
+            <dd>{{ screenshotDraft.sender || 'Tidak terbaca' }}</dd>
+            <dt>Nama produk</dt>
+            <dd class="package-screenshot__products">
+              {{ screenshotDraft.products || 'Tidak terbaca' }}
+            </dd>
+          </dl>
+          <p v-if="reviewIssues.length" class="field-error" role="status">
+            {{ reviewIssues.join(' ') }} Coba gambar lain atau isi secara
+            manual.
+          </p>
+          <p v-if="screenshotSaveError" class="field-error" role="alert">
+            {{ screenshotSaveError }}
+          </p>
+          <button
+            class="button button--primary package-draft__done"
+            type="button"
+            :disabled="saving || busy || reviewIssues.length > 0"
+            @click="savePackage(true)"
+          >
+            {{ saving ? 'Menyimpan…' : 'Tambahkan paket' }}
+          </button>
+        </div>
       </div>
     </section>
 
@@ -257,14 +304,10 @@ onBeforeUnmount(clearScreenshot)
       :aria-labelledby="`${tabId}-manual`"
       role="tabpanel"
     >
-      <form class="package-draft" @submit.prevent="savePackage">
-        <p v-if="reviewNote" class="field-help" role="status">
-          {{ reviewNote }}
-        </p>
+      <form class="package-draft" @submit.prevent="savePackage(false)">
         <label>
           Nomor resi
           <input
-            ref="resi-input"
             v-model="draft.resiNumber"
             type="text"
             autocomplete="off"
@@ -390,8 +433,51 @@ onBeforeUnmount(clearScreenshot)
   display: block;
   width: auto;
   max-width: 100%;
-  max-height: 180px;
+  max-height: min(50dvh, 420px);
   object-fit: contain;
+}
+
+.package-screenshot__image {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: min(32dvh, 260px);
+  background: #f1f3ed;
+  border-radius: 12px;
+}
+.package-screenshot__remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: white;
+  color: #173b2b;
+  cursor: pointer;
+}
+.package-screenshot__review {
+  width: 100%;
+}
+.package-screenshot__review dl {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) 2fr;
+  gap: 8px;
+}
+.package-screenshot__review dt {
+  font-weight: 600;
+}
+.package-screenshot__review dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.package-screenshot__products {
+  white-space: pre-line;
 }
 
 .package-draft label,

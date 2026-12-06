@@ -42,6 +42,7 @@ def test_expected_package_details_are_persisted_and_visible_only_to_the_househol
     assert response.status_code == 201
     package = response.json()
     assert package["status"] == "pending"
+    assert package["source"] == "manual"
     assert package["sender_name"] == "Toko Contoh"
     assert package["product_names"] == ["Kotak penyimpanan", "Keset meja"]
     assert provider.calls == 0
@@ -53,9 +54,32 @@ def test_expected_package_details_are_persisted_and_visible_only_to_the_househol
     assert client.get("/api/v1/shipments", headers=other_auth).json() == []
     assert client.get("/api/v1/shipments", headers=member_auth).json() == [package]
 
-    duplicate = client.post(EXPECTED, json=payload, headers=owner_auth)
+    duplicate = client.post(EXPECTED, json={**payload, "source": "screenshot"}, headers=owner_auth)
     assert duplicate.status_code == 200
-    assert duplicate.json()["id"] == package["id"]
+    assert duplicate.json() == package
+    screenshot = client.post(
+        EXPECTED,
+        json={**payload, "resi_number": "SCREENSHOT-001", "source": "screenshot"},
+        headers=member_auth,
+    )
+    assert screenshot.status_code == 201
+    screenshot_package = screenshot.json()
+    assert screenshot_package["source"] == "screenshot"
+    assert screenshot_package["provider"] == "screenshot"
+    assert (
+        client.get(f"/api/v1/shipments/{screenshot_package['id']}", headers=owner_auth).json()
+        == screenshot_package
+    )
+    assert (
+        client.post(
+            EXPECTED, json={**payload, "resi_number": "SCREENSHOT-001"}, headers=owner_auth
+        ).json()
+        == screenshot_package
+    )
+    assert (
+        client.post(EXPECTED, json={**payload, "source": "camera"}, headers=member_auth).status_code
+        == 422
+    )
     assert (
         client.post(EXPECTED, json={**payload, "courier": "jne"}, headers=member_auth).status_code
         == 422

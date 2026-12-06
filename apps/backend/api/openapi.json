@@ -2393,6 +2393,15 @@
             "pattern": "^[A-Za-z0-9-]+$",
             "title": "Resi Number"
           },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "screenshot"
+            ],
+            "title": "Source",
+            "default": "manual"
+          },
           "sender_name": {
             "anyOf": [
               {
@@ -2656,7 +2665,8 @@
             "type": "string",
             "enum": [
               "manual",
-              "camera"
+              "camera",
+              "screenshot"
             ],
             "title": "Source"
           },
@@ -3056,7 +3066,8 @@
             "type": "string",
             "enum": [
               "manual",
-              "camera"
+              "camera",
+              "screenshot"
             ],
             "title": "Source"
           },
