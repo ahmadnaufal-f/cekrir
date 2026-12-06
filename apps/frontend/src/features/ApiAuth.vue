@@ -381,7 +381,7 @@ async function submit() {
   width: 150px;
 }
 .auth-title {
-  margin: 3px 0 12px;
+  margin: 3px 0 18px;
   color: var(--auth-dark);
   font-size: clamp(1.75rem, 7vw, 2.15rem);
   font-weight: 750;
@@ -491,7 +491,7 @@ async function submit() {
   justify-content: center;
   gap: 10px;
   min-height: 54px;
-  margin-top: 1px;
+  margin-top: 16px;
   border: 0;
   border-radius: 18px;
   background: var(--auth-green);

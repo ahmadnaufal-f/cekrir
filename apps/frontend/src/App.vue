@@ -109,7 +109,6 @@ const push = services.push
       },
     })
   : null
-const pushState = push?.state
 const revision = ref(0)
 const liveStatus = ref('unavailable')
 const alert = shallowRef<PackageNotification | null>(null)
@@ -452,11 +451,6 @@ onUnmounted(() => {
         @menu="drawerOpen = true"
       />
       <p v-if="notice" class="banner" role="status">{{ notice }}</p>
-      <aside v-if="pushState?.banner && user" class="banner" role="status">
-        Package notification
-        <button type="button" @click="push?.tapBanner()">Open</button>
-        <button type="button" @click="push?.dismissBanner()">Dismiss</button>
-      </aside>
       <ShipmentAlert
         v-if="alert && user && !onShipmentList"
         :notification="alert"
