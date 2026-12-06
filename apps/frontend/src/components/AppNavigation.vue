@@ -1,140 +1,234 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { shellCopy as copy } from '../lib/shell-copy'
 import { ui } from '../lib/strings'
-import AppIcon, { type IconName } from './AppIcon.vue'
 
-defineProps<{ scrolling: boolean }>()
-
-interface NavigationLink {
-  name: 'shipments' | 'devices' | 'members'
-  label: string
-  icon: IconName
-}
-const links: NavigationLink[] = [
-  { name: 'shipments', label: ui.packages, icon: 'package' },
-  { name: 'devices', label: ui.devices, icon: 'device' },
-  { name: 'members', label: 'Pengguna', icon: 'users' },
-]
+const props = defineProps<{ open: boolean; isAdmin: boolean }>()
+const emit = defineEmits<{ close: []; logout: [] }>()
 const route = useRoute()
-const activeIndex = computed(() =>
-  links.findIndex((link) => link.name === route.name),
+const dialog = ref<HTMLDialogElement | null>(null)
+const brandIcon = import.meta.env.BASE_URL + 'cekrir-icon.webp'
+const dashboardAsset = (name: string) =>
+  new URL(`../assets/dashboard/${name}.webp`, import.meta.url).href
+
+watch(
+  () => props.open,
+  async (open) => {
+    if (open) {
+      await nextTick()
+      if (dialog.value && !dialog.value.open) dialog.value.showModal()
+    }
+  },
+)
+
+function close() {
+  if (dialog.value?.open) dialog.value.close()
+  emit('close')
+}
+function onCancel(event: Event) {
+  event.preventDefault()
+  close()
+}
+function closeOnNavigation() {
+  if (props.open) close()
+}
+watch(() => route.fullPath, closeOnNavigation)
+onBeforeUnmount(() => {
+  document.body.style.removeProperty('overflow')
+})
+watch(
+  () => props.open,
+  (open) => {
+    document.body.style.overflow = open ? 'hidden' : ''
+  },
 )
 </script>
 
 <template>
-  <nav
-    id="main-navigation"
-    class="api-nav"
-    :class="{ 'api-nav--scrolling': scrolling }"
-    :aria-label="copy.navigation"
-    :style="{ '--link-count': links.length, '--active-index': activeIndex }"
-  >
-    <span
-      v-if="activeIndex >= 0"
-      class="api-nav__indicator"
-      aria-hidden="true"
-    />
-    <RouterLink
-      v-for="link in links"
-      :key="link.name"
-      :to="{ name: link.name }"
-    >
-      <AppIcon :name="link.icon" /><span>{{ link.label }}</span>
-    </RouterLink>
-  </nav>
+  <Teleport to="body">
+    <div v-if="open" class="drawer-layer">
+      <dialog
+        id="app-navigation-drawer"
+        ref="dialog"
+        class="app-navigation"
+        aria-modal="true"
+        aria-label="Navigasi utama"
+        @cancel="onCancel"
+        @click.self="close"
+      >
+        <div class="app-navigation__content">
+          <RouterLink
+            class="app-navigation__brand"
+            :to="{ name: 'shipments' }"
+            @click="closeOnNavigation"
+          >
+            <img :src="brandIcon" width="48" height="48" alt="" />
+            <span>cekrir<span class="app-navigation__dot">.</span></span>
+          </RouterLink>
+
+          <nav class="app-navigation__links" aria-label="Halaman">
+            <RouterLink
+              v-if="isAdmin"
+              :to="{ name: 'devices' }"
+              class="app-navigation__link"
+              @click="closeOnNavigation"
+            >
+              <img :src="dashboardAsset('perangkat')" alt="" />
+              <span>{{ ui.devices }}</span>
+            </RouterLink>
+            <RouterLink
+              v-if="isAdmin"
+              :to="{ name: 'members' }"
+              class="app-navigation__link"
+              @click="closeOnNavigation"
+            >
+              <img :src="dashboardAsset('anggota')" alt="" />
+              <span>{{ ui.members }}</span>
+            </RouterLink>
+          </nav>
+
+          <div class="app-navigation__bottom">
+            <RouterLink
+              :to="{ name: 'settings', state: { settingsOpenedInApp: true } }"
+              class="app-navigation__link"
+              @click="closeOnNavigation"
+            >
+              <img :src="dashboardAsset('pengaturan')" alt="" />
+              <span>Pengaturan</span>
+            </RouterLink>
+            <button
+              type="button"
+              class="app-navigation__link"
+              @click="emit('logout')"
+            >
+              <img :src="dashboardAsset('keluar')" alt="" />
+              <span>{{ ui.logout }}</span>
+            </button>
+          </div>
+        </div>
+      </dialog>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
-.api-nav {
-  --nav-padding: 8px;
-  --nav-gap: 4px;
-  --tab-radius: 24px;
+.drawer-layer {
   position: fixed;
-  isolation: isolate;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 30;
-  display: flex;
-  width: min(480px, calc(100% - 24px));
-  padding: var(--nav-padding);
-  border: 1px solid #dce2d8;
-  border-radius: 32px;
-  background: #fffefa;
-  box-shadow: 0 8px 28px #233d3726;
-  gap: var(--nav-gap);
-}
-
-/* Keep keyboard focus visible while allowing a pointer-focused tab to fade. */
-.api-nav--scrolling:is(:not(:focus-within), :has(:focus:not(:focus-visible))) {
-  opacity: 0;
+  z-index: 100;
+  inset: 0;
   pointer-events: none;
 }
-
-.api-nav__indicator {
-  position: absolute;
-  z-index: -1;
-  inset: var(--nav-padding) auto var(--nav-padding) var(--nav-padding);
-  width: calc(
-    (100% - 2 * var(--nav-padding) - (var(--link-count) - 1) * var(--nav-gap)) /
-      var(--link-count)
-  );
-  border: 1px solid #a9c5b0;
-  border-radius: var(--tab-radius);
-  background: #cfe3d6;
-  transform: translateX(calc(var(--active-index) * (100% + var(--nav-gap))));
-  pointer-events: none;
+.app-navigation {
+  display: block;
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(72vw, 360px);
+  min-width: min(280px, calc(100vw - 48px));
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  pointer-events: auto;
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+  border: 0;
+  background: #fbf8ef;
+  color: #12603f;
+  box-shadow: 12px 0 36px rgb(15 33 26 / 16%);
 }
-
-.api-nav a {
-  flex: 1;
-  min-width: 0;
-  min-height: 60px;
+.app-navigation::backdrop {
+  background: rgb(22 31 27 / 58%);
+}
+.app-navigation__content {
   display: flex;
   flex-direction: column;
+  height: 100%;
+  overflow-y: auto;
+  padding: 20px clamp(16px, 5vw, 28px);
+}
+.app-navigation__brand {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding-inline: 0;
-  border-radius: var(--tab-radius);
-  text-align: center;
+  gap: 12px;
+  min-height: 72px;
+  margin-bottom: 20px;
+  color: #12603f;
+  font-family: 'Manrope', sans-serif;
+  font-size: clamp(28px, 7vw, 36px);
+  font-weight: 800;
+  letter-spacing: -1.5px;
   text-decoration: none;
-  font-size: 0.8125rem;
 }
-
-.api-nav a span {
-  max-width: 100%;
-  overflow-wrap: anywhere;
+.app-navigation__brand img {
+  border-radius: 16px;
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
 }
-
-.api-nav a[aria-current='page'] {
-  color: #173e32;
+.app-navigation__dot {
+  color: #ef941d;
 }
-
-.api-nav a:active:not([aria-current='page']) {
-  background: #eef2e8;
+.app-navigation__links {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 16px;
 }
-
+.app-navigation__link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #12603f;
+  font: inherit;
+  font-size: clamp(18px, 5vw, 24px);
+  font-weight: 650;
+  text-align: start;
+  text-decoration: none;
+}
+.app-navigation__link img {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  object-fit: contain;
+}
+.app-navigation__link[aria-current='page'] {
+  background: #e8efdf;
+}
+.app-navigation__bottom {
+  display: grid;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid #c8c89f;
+}
 @media (hover: hover) and (pointer: fine) {
-  .api-nav a:hover:not(:active, [aria-current='page']) {
-    background: #eef2e8;
+  .app-navigation__link:hover {
+    background: #edf0e4;
   }
 }
-
-.api-nav svg {
-  width: 22px;
-  height: 22px;
+@media (max-height: 600px) {
+  .app-navigation__brand {
+    margin-bottom: 12px;
+  }
+  .app-navigation__content {
+    padding-block: 16px;
+  }
 }
-
 @media (prefers-reduced-motion: no-preference) {
-  .api-nav {
-    transition: opacity var(--motion-feedback) ease;
+  .app-navigation {
+    animation: drawer-in 180ms ease-out both;
   }
-
-  .api-nav__indicator {
-    transition: transform var(--motion-selection) var(--ease-move);
+  @keyframes drawer-in {
+    from {
+      transform: translateX(-18px);
+      opacity: 0.8;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
   }
 }
 </style>

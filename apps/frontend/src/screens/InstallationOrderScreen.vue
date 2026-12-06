@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core'
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { useInstallationOrder } from '../composables/useInstallationOrder'
 import type { InstallationService } from '../features/installation/contracts'
-import installationIllustration from '../assets/riri/device-installation.webp'
+import installationIllustration from '../assets/dashboard/riri-installation.webp'
 import AppIcon from '../components/AppIcon.vue'
 
 const props = defineProps<{
@@ -85,29 +85,29 @@ function fieldError(name: keyof typeof address) {
     class="installation-order"
     aria-labelledby="installation-order-title"
   >
-    <button
-      class="installation-order__back"
-      type="button"
-      @click="emit('back')"
-    >
-      <AppIcon name="back" />
-      Kembali
-    </button>
-
+    <header class="installation-heading">
+      <button
+        class="installation-order__back"
+        type="button"
+        aria-label="Kembali ke perangkat"
+        @click="emit('back')"
+      >
+        <AppIcon name="back" />
+      </button>
+      <h1 id="installation-order-title">Pesan jasa pemasangan</h1>
+    </header>
     <div class="installation-order__layout">
-      <header class="installation-order__intro">
-        <h1 id="installation-order-title">Pesan jasa pemasangan</h1>
-        <p>Pemasangan ESP32 dan kamera CCTV di rumah Anda.</p>
-        <p v-if="mode === 'mock'" class="installation-order__demo">
-          Mode demo · Pembayaran disimulasikan.
-        </p>
-      </header>
-
       <aside class="installation-order__aside">
-        <img :src="installationIllustration" width="1774" height="887" alt="" />
+        <img
+          :src="installationIllustration"
+          alt="Riri teknisi siap membantu pemasangan di rumah"
+        />
       </aside>
 
       <section class="installation-order__main">
+        <p v-if="mode === 'mock'" class="supporting">
+          Mode demo · Pembayaran disimulasikan.
+        </p>
         <div
           v-if="!props.service"
           class="installation-order__notice"
@@ -256,7 +256,10 @@ function fieldError(name: keyof typeof address) {
           >
             <div class="installation-order__form-heading">
               <h2>Alamat pemasangan</h2>
-              <p>Pastikan alamat dan nomor telepon dapat dihubungi.</p>
+              <p>
+                Lengkapi alamat agar kami dapat menghitung biaya kunjungan
+                teknisi.
+              </p>
             </div>
             <fieldset
               class="installation-order__fields"
@@ -420,25 +423,29 @@ function fieldError(name: keyof typeof address) {
           >
             <div class="installation-order__form-heading">
               <h2 id="quote-title" ref="stepHeading" tabindex="-1">
-                Tinjau biaya pemasangan
+                Ringkasan biaya
               </h2>
+              <p>Periksa kembali rincian sebelum mengonfirmasi pesanan.</p>
             </div>
-            <dl class="installation-order__details">
-              <div>
+            <dl
+              class="installation-order__details installation-order__details--quote"
+            >
+              <div class="installation-order__address-summary">
                 <dt>Alamat pemasangan</dt>
                 <dd>
                   <strong>{{ address.recipient_name }}</strong><br />
+                  {{ address.phone }}<br />
                   {{ address.street_address }}<br />
                   {{ address.city }}, {{ address.province }}
                   {{ address.postal_code }}
                 </dd>
               </div>
-              <div>
-                <dt>Nomor telepon</dt>
-                <dd>{{ address.phone }}</dd>
+              <div class="installation-order__quote-line">
+                <dt>Jasa pemasangan perangkat</dt>
+                <dd>{{ rupiah.format(quote.amount) }}</dd>
               </div>
-              <div>
-                <dt>Total biaya</dt>
+              <div class="installation-order__quote-total">
+                <dt>Total</dt>
                 <dd class="installation-order__amount">
                   {{ rupiah.format(quote.amount) }}
                 </dd>
@@ -479,6 +486,18 @@ function fieldError(name: keyof typeof address) {
 </template>
 
 <style scoped>
+.installation-heading {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 64px;
+}
+.installation-heading h1 {
+  font-size: 1.3rem;
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+
 .installation-order {
   --order-ink: #233d37;
   --order-muted: #53675a;
@@ -487,7 +506,7 @@ function fieldError(name: keyof typeof address) {
   --order-accent: #234e41;
   width: min(100%, 1060px);
   margin-inline: auto;
-  padding: 24px 0 64px;
+  padding: 0 0 48px;
   color: var(--order-ink);
 }
 
@@ -496,8 +515,9 @@ function fieldError(name: keyof typeof address) {
   min-height: 48px;
   align-items: center;
   gap: 8px;
-  margin-bottom: 24px;
-  padding: 8px 0;
+  width: 48px;
+  justify-content: center;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--order-muted);
@@ -514,9 +534,10 @@ function fieldError(name: keyof typeof address) {
 
 .installation-order__layout {
   display: grid;
-  grid-template:
-    'intro illustration' auto
-    'main illustration' 1fr / minmax(0, 1.25fr) minmax(260px, 0.75fr);
+  grid-template: 'main illustration' auto / minmax(0, 1.25fr) minmax(
+      260px,
+      0.75fr
+    );
   align-items: start;
   gap: 24px clamp(28px, 5vw, 64px);
 }
@@ -750,6 +771,42 @@ function fieldError(name: keyof typeof address) {
   letter-spacing: -0.02em;
 }
 
+.installation-order__details--quote {
+  gap: 0;
+  padding: 4px 16px;
+  border: 1px solid #e4e9e0;
+  border-radius: 10px;
+  background: #fffefa;
+}
+
+.installation-order__details--quote > div {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-block: 14px;
+}
+
+.installation-order__details--quote .installation-order__quote-total {
+  font-weight: 700;
+}
+
+.installation-order__details--quote .installation-order__quote-total dd {
+  color: var(--order-accent);
+}
+
+.installation-order__address-summary {
+  display: block !important;
+  margin-top: 16px;
+  padding: 15px 16px !important;
+  border: 0 !important;
+  border-radius: 10px;
+  background: #f1f5ec;
+}
+
+.installation-order__address-summary dt {
+  margin-bottom: 8px;
+  color: var(--order-accent);
+  font-weight: 700;
+}
+
 .installation-order__expiry {
   color: #6e5120;
   font-size: 0.8125rem;
@@ -811,14 +868,15 @@ function fieldError(name: keyof typeof address) {
   grid-area: illustration;
   overflow: hidden;
   border-radius: 12px;
-  background: #eef2e9;
+  background: transparent;
 }
 
 .installation-order__aside img {
   display: block;
   width: 100%;
-  aspect-ratio: 2 / 1;
+  aspect-ratio: 3 / 2;
   object-fit: contain;
+  object-position: center;
 }
 
 @keyframes installation-order-spin {
@@ -841,12 +899,12 @@ function fieldError(name: keyof typeof address) {
 
 @media (max-width: 760px) {
   .installation-order {
-    padding: 18px 0 40px;
+    padding: 0 0 40px;
   }
 
   .installation-order__layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'intro' 'illustration' 'main';
+    grid-template-areas: 'illustration' 'main';
     gap: 18px;
   }
 
@@ -859,9 +917,7 @@ function fieldError(name: keyof typeof address) {
   }
 
   .installation-order__aside img {
-    aspect-ratio: 2 / 1;
-    max-height: 220px;
-    object-position: center 16%;
+    height: clamp(110px, 32vw, 165px);
   }
 }
 

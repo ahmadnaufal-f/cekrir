@@ -10,6 +10,7 @@ const props = defineProps<{
   totals: DeliveryTotals | null
   pending: boolean
   failed: boolean
+  compact?: boolean
 }>()
 const emit = defineEmits<{ retry: [] }>()
 const dayLabel = computed(() => {
@@ -25,20 +26,37 @@ const number = new Intl.NumberFormat()
 <template>
   <section
     class="delivery-summary"
-    aria-labelledby="delivery-summary-title"
+    :class="{ 'delivery-summary--compact': compact }"
+    :aria-labelledby="compact ? undefined : 'delivery-summary-title'"
+    :aria-label="compact ? copy.summaryTitle : undefined"
     :aria-busy="pending"
   >
-    <header class="delivery-summary__header">
+    <header v-if="!compact" class="delivery-summary__header">
       <h2 id="delivery-summary-title">{{ copy.summaryTitle }}</h2>
       <time :datetime="query.date">{{ dayLabel }}</time>
     </header>
-    <dl class="delivery-summary__totals">
-      <div>
-        <dt>{{ copy.summaryToday }}</dt>
+    <div v-if="compact" class="delivery-summary__compact-content">
+      <dl class="delivery-summary__compact-value">
+        <dt>{{ copy.summaryUnit }} {{ copy.summaryToday.toLowerCase() }}</dt>
         <dd
           class="delivery-summary__today"
           :aria-label="pending ? copy.summaryLoading : undefined"
         >
+          <SkeletonBlock
+            v-if="pending"
+            class="delivery-summary__value-skeleton"
+          />
+          <template v-else>{{
+            totals ? number.format(totals.receivedToday) : '—'
+          }}</template>
+        </dd>
+      </dl>
+      <img src="../assets/dashboard/riri-summary.webp" alt="" />
+    </div>
+    <dl v-else class="delivery-summary__totals">
+      <div>
+        <dt>{{ copy.summaryToday }}</dt>
+        <dd :aria-label="pending ? copy.summaryLoading : undefined">
           <SkeletonBlock
             v-if="pending"
             class="delivery-summary__value-skeleton"
@@ -76,7 +94,9 @@ const number = new Intl.NumberFormat()
         <AppIcon name="refresh" />{{ copy.summaryRetry }}
       </button>
     </div>
-    <p v-else class="delivery-summary__note">{{ copy.summaryDateHint }}</p>
+    <p v-else-if="!compact" class="delivery-summary__note">
+      {{ copy.summaryDateHint }}
+    </p>
   </section>
 </template>
 
@@ -90,6 +110,64 @@ const number = new Intl.NumberFormat()
   border: 1px solid #d6dfd2;
   border-radius: 12px;
   background: #eff3ea;
+}
+.delivery-summary--compact {
+  display: flex;
+  min-height: 185px;
+  align-items: center;
+  padding: 12px 20px;
+  border: 0;
+  background: transparent;
+  margin-bottom: 18px;
+  border-bottom: 1px solid #d7d9c6;
+  border-radius: 0;
+  flex-direction: column;
+}
+.delivery-summary__compact-content {
+  display: flex;
+  width: 100%;
+  min-height: 160px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.delivery-summary__compact-value {
+  display: grid;
+  gap: 0;
+}
+.delivery-summary__compact-value dt {
+  order: 2;
+  color: #064b36;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.delivery-summary__compact-value dd {
+  order: 1;
+  margin: 0;
+  color: #064b36;
+  font-size: 4.5rem;
+  font-weight: 750;
+  line-height: 0.95;
+}
+.delivery-summary__compact-content img {
+  width: 50%;
+  max-width: 230px;
+  height: 160px;
+  object-fit: contain;
+}
+.delivery-summary__compact-value {
+  margin: 0;
+}
+.delivery-summary__compact-value dd {
+  min-height: 1em;
+}
+.delivery-summary--compact .delivery-summary__error {
+  width: 100%;
+  margin: 0;
+}
+.delivery-summary--compact .delivery-summary__value-skeleton {
+  width: 1em;
+  height: 0.9em;
 }
 .delivery-summary__header {
   display: flex;
@@ -172,6 +250,13 @@ const number = new Intl.NumberFormat()
 @media (max-width: 640px) {
   .delivery-summary {
     padding-block: 20px;
+  }
+  .delivery-summary--compact {
+    min-height: 185px;
+    padding: 10px 20px;
+  }
+  .delivery-summary__compact-content img {
+    height: 160px;
   }
   .delivery-summary__totals > div + div {
     padding-left: 16px;
