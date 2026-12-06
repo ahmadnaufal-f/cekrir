@@ -20,7 +20,9 @@ onMounted(() => {
   screen.value?.focus({ preventScroll: true })
   document.addEventListener('visibilitychange', syncVisibility)
 })
-onBeforeUnmount(() => document.removeEventListener('visibilitychange', syncVisibility))
+onBeforeUnmount(() =>
+  document.removeEventListener('visibilitychange', syncVisibility),
+)
 const slides = [
   {
     title: 'Lacak paket Anda',
