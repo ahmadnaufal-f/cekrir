@@ -1,0 +1,16 @@
+info:
+  name: Trigger ESP CCTV snapshot
+  type: http
+  seq: 5
+http:
+  method: POST
+  url: "http://192.168.0.138:8000/api/v1/devices/{{espDeviceId}}/cctv/{{cctvId}}/capture"
+  headers:
+    - name: X-Device-Key
+      value: "{{deviceKey}}"
+  body:
+    type: none
+  auth: none
+docs:
+  content: Returns a capture_id with HTTP 202. The camera must be registered at the ESP location. Device key may be omitted only when the explicit staging bypass is enabled. A 202 means the snapshot is queued, not that capture succeeded.
+  type: text/markdown

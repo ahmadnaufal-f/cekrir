@@ -20,6 +20,7 @@ from cekrir.routers import (
 from cekrir.routers.detections import device_router
 from cekrir.routers.installation import router as installation_router
 from cekrir.routers.locations import router as location_router
+from cekrir.routers.midtrans import router as midtrans_router
 from cekrir.routers.payments import router as payment_router
 from cekrir.services.auth import ensure_bootstrap_admin
 from cekrir.services.notifications import NotificationPublisher
@@ -103,6 +104,7 @@ def create_app(
     app.include_router(camera_router)
     app.include_router(notification_router)
     app.include_router(payment_router)
+    app.include_router(midtrans_router)
     app.include_router(location_router)
     app.include_router(installation_router)
     return app

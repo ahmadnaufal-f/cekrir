@@ -2,7 +2,7 @@ from io import BytesIO
 from math import sqrt
 
 import zxingcpp
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps, UnidentifiedImageError
 
 MAX_FRAME_BYTES = 512 * 1024
 MAX_FRAME_PIXELS = 2_000_000
@@ -42,10 +42,18 @@ def decode_frame(jpeg: bytes) -> list[str]:
                     (max(1, int(width * scale)), max(1, int(height * scale))),
                     Image.Resampling.LANCZOS,
                 )
-            return [
-                barcode.text
-                for barcode in zxingcpp.read_barcodes(image, formats=BARCODE_FORMATS)
-                if barcode.valid
-            ]
+            enhanced = ImageEnhance.Contrast(ImageOps.autocontrast(image, cutoff=1)).enhance(1.3)
+            enhanced = enhanced.filter(
+                ImageFilter.UnsharpMask(radius=1.5, percent=120, threshold=3)
+            )
+            # Include both variants so enhancement cannot hide a second distinct barcode.
+            return list(
+                dict.fromkeys(
+                    barcode.text
+                    for variant in (image, enhanced)
+                    for barcode in zxingcpp.read_barcodes(variant, formats=BARCODE_FORMATS)
+                    if barcode.valid
+                )
+            )
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError) as exc:
         raise InvalidCameraFrame("Frame is not a valid JPEG image") from exc

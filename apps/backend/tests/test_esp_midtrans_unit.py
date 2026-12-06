@@ -1,0 +1,256 @@
+from io import BytesIO
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+from uuid import uuid4
+
+import httpx
+import pytest
+import zxingcpp
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
+from PIL import Image
+from pydantic import ValidationError
+
+from cekrir.config import Settings
+from cekrir.db.model import EspDevice, MidtransTransaction
+from cekrir.db.session import get_session
+from cekrir.dependencies import get_detection_settings, get_provider, get_publisher, get_user_id
+from cekrir.middleware import RequirePermission
+from cekrir.routers.detections import device_router
+from cekrir.routers.locations import router as location_router
+from cekrir.routers.midtrans import router as midtrans_router
+from cekrir.schemas import CameraFrameResult
+from cekrir.services import devices, location_management, midtrans
+from cekrir.services.barcodes import decode_frame
+from cekrir.validation.device_auth import verified_esp
+
+
+def test_staging_bypass_is_explicit_and_registered_only():
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, staging_allow_unauthenticated_esp=True)
+    settings = Settings(
+        _env_file=None, environment="staging", staging_allow_unauthenticated_esp=True
+    )
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+    location_id = uuid4()
+    session = Mock()
+    session.get.return_value = EspDevice(device_id="esp-1", location_id=location_id)
+    assert verified_esp("esp-1", request, session, None) == ("esp-1", location_id)
+    assert session.get.return_value.last_seen_at is not None
+    session.get.return_value = None
+    with pytest.raises(HTTPException) as exc:
+        verified_esp("unknown", request, session, None)
+    assert exc.value.status_code == 404
+
+
+def test_production_esp_still_needs_valid_key():
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(settings=Settings(_env_file=None)))
+    )
+    session = Mock()
+    session.get.return_value = EspDevice(device_id="esp-1", location_id=uuid4())
+    with pytest.raises(HTTPException) as exc:
+        verified_esp("esp-1", request, session, None)
+    assert exc.value.status_code == 401
+
+
+def test_barcode_decoder_handles_jpeg_and_uses_grayscale_and_enhancement():
+    code = zxingcpp.create_barcode("CEKRIR123456", zxingcpp.BarcodeFormat.Code128)
+    image = Image.fromarray(zxingcpp.write_barcode_to_image(code, scale=3)).convert("RGB")
+    output = BytesIO()
+    image.save(output, format="JPEG", quality=80)
+    real_read = zxingcpp.read_barcodes
+    modes = []
+
+    def read(frame, **kwargs):
+        modes.append(frame.mode)
+        return real_read(frame, **kwargs)
+
+    with patch("cekrir.services.barcodes.zxingcpp.read_barcodes", side_effect=read):
+        assert decode_frame(output.getvalue()) == ["CEKRIR123456"]
+    assert modes == ["L", "L"]
+
+
+def test_midtrans_request_uses_server_key_and_sandbox_no_redirects():
+    settings = Settings(_env_file=None, midtrans_server_key="sandbox-key")
+    response = httpx.Response(200, json={})
+    with patch("cekrir.services.midtrans.httpx.request", return_value=response) as request:
+        midtrans._request(settings, "POST", "/v2/charge", payload={"a": 1})
+    args, kwargs = request.call_args
+    assert args == ("POST", "https://api.sandbox.midtrans.com/v2/charge")
+    assert kwargs["auth"] == ("sandbox-key", "")
+    assert kwargs["follow_redirects"] is False
+
+
+def test_midtrans_ownership_and_qr_url_are_restricted():
+    settings = Settings(_env_file=None, midtrans_server_key="sandbox-key")
+    user_id, other_id, transaction_id = uuid4(), uuid4(), uuid4()
+    row = MidtransTransaction(
+        order_id="ORDER1",
+        user_id=user_id,
+        amount=10000,
+        environment="sandbox",
+        transaction_id=str(transaction_id),
+        status="pending",
+    )
+    session = Mock()
+    session.get.return_value = row
+    with pytest.raises(midtrans.MidtransNotFound):
+        midtrans.qr(session, other_id, settings, "ORDER1")
+    png = b"\x89PNG\r\n\x1a\nexample"
+    with patch(
+        "cekrir.services.midtrans._request", return_value=httpx.Response(200, content=png)
+    ) as send:
+        assert midtrans.qr(session, user_id, settings, "ORDER1") == png
+    assert send.call_args.args[2] == f"/v2/qris/{transaction_id}/qr-code"
+
+
+def test_midtrans_creation_reserves_order_and_does_not_retry_charge():
+    settings = Settings(_env_file=None, midtrans_server_key="sandbox-key")
+    user_id, transaction_id = uuid4(), uuid4()
+    row = MidtransTransaction(
+        order_id="ORDER1", user_id=user_id, amount=10000, environment="sandbox", status="creating"
+    )
+    session = Mock()
+    session.scalar.return_value = "ORDER1"
+    session.get.return_value = row
+    body = {
+        "order_id": "ORDER1",
+        "transaction_id": str(transaction_id),
+        "transaction_status": "pending",
+        "gross_amount": "10000.00",
+    }
+    with patch(
+        "cekrir.services.midtrans._request", return_value=httpx.Response(201, json=body)
+    ) as send:
+        assert midtrans.create(session, user_id, settings, "ORDER1", 10000).status == "pending"
+        assert send.call_count == 1
+    session.scalar.return_value = None
+    with (
+        patch("cekrir.services.midtrans._request") as send,
+        pytest.raises(midtrans.MidtransConflict),
+    ):
+        midtrans.create(session, user_id, settings, "ORDER1", 10000)
+    send.assert_not_called()
+
+
+def test_midtrans_status_and_cancel_refresh_only_owned_order():
+    settings = Settings(_env_file=None, midtrans_server_key="sandbox-key")
+    owner = uuid4()
+    row = MidtransTransaction(
+        order_id="ORDER1", user_id=owner, amount=10000, environment="sandbox", status="creating"
+    )
+    session = Mock()
+    session.get.return_value = row
+    data = {
+        "order_id": "ORDER1",
+        "transaction_id": str(uuid4()),
+        "transaction_status": "pending",
+        "gross_amount": "10000.00",
+    }
+    with patch(
+        "cekrir.services.midtrans._request", return_value=httpx.Response(200, json=data)
+    ) as send:
+        assert midtrans.status(session, owner, settings, "ORDER1").status == "pending"
+        assert send.call_args.args[2] == "/v2/ORDER1/status"
+        data["transaction_status"] = "cancel"
+        send.return_value = httpx.Response(200, json=data)
+        assert midtrans.cancel(session, owner, settings, "ORDER1").status == "cancel"
+        assert send.call_args.args[2] == "/v2/ORDER1/cancel"
+        with pytest.raises(midtrans.MidtransNotFound):
+            midtrans.cancel(session, uuid4(), settings, "ORDER1")
+        assert send.call_count == 2
+
+
+def test_esp_frame_route_passes_registered_id_and_jpeg_to_ingestion():
+    app = FastAPI()
+    app.include_router(device_router)
+    app.state.settings = Settings(
+        _env_file=None, environment="staging", staging_allow_unauthenticated_esp=True
+    )
+    location_id = uuid4()
+    session = Mock()
+    session.get.return_value = EspDevice(device_id="esp-1", location_id=location_id)
+    app.dependency_overrides[get_session] = lambda: session
+    app.dependency_overrides[get_provider] = lambda: Mock()
+    app.dependency_overrides[get_publisher] = lambda: Mock()
+    app.dependency_overrides[get_detection_settings] = lambda: app.state.settings
+    with patch(
+        "cekrir.services.detections.ingest_esp_frame", return_value=CameraFrameResult()
+    ) as ingest:
+        result = TestClient(app).post(
+            "/api/v1/devices/esp-1/frames", content=b"jpeg", headers={"Content-Type": "image/jpeg"}
+        )
+    assert result.status_code == 200
+    assert ingest.call_args.args[:2] == (b"jpeg", "esp-1")
+
+
+def test_staging_esp_route_decodes_a_real_barcode_without_a_courier():
+    app = FastAPI()
+    app.include_router(device_router)
+    app.state.settings = Settings(
+        _env_file=None, environment="staging", staging_allow_unauthenticated_esp=True
+    )
+    session = Mock()
+    session.get.return_value = EspDevice(device_id="esp-1", location_id=uuid4())
+    app.dependency_overrides[get_session] = lambda: session
+    app.dependency_overrides[get_provider] = lambda: Mock()
+    app.dependency_overrides[get_publisher] = lambda: Mock()
+    app.dependency_overrides[get_detection_settings] = lambda: app.state.settings
+    code = zxingcpp.create_barcode("CEKRIR123456", zxingcpp.BarcodeFormat.Code128)
+    picture = Image.fromarray(zxingcpp.write_barcode_to_image(code, scale=3))
+    jpeg = BytesIO()
+    picture.save(jpeg, format="JPEG", quality=85)
+    result = TestClient(app).post(
+        "/api/v1/devices/esp-1/frames",
+        content=jpeg.getvalue(),
+        headers={"Content-Type": "image/jpeg"},
+    )
+    assert result.status_code == 200
+    assert result.json()["detections"][0]["resi_number"] == "CEKRIR123456"
+    assert result.json()["detections"][0]["shipment_id"] is None
+
+
+def test_midtrans_router_routes_and_enforces_input_and_permissions():
+    app = FastAPI()
+    app.include_router(midtrans_router)
+    app.state.settings = Settings(_env_file=None, midtrans_server_key="sandbox-key")
+    app.dependency_overrides[get_session] = lambda: Mock()
+    app.dependency_overrides[get_user_id] = lambda: uuid4()
+    client = TestClient(app)
+    assert client.get("/api/v1/midtrans/transactions").status_code == 401
+    for route in midtrans_router.routes:
+        for dep in route.dependencies:
+            if isinstance(dep.dependency, RequirePermission):
+                app.dependency_overrides[dep.dependency] = lambda: None
+    assert (
+        client.post(
+            "/api/v1/midtrans/transactions", json={"order_id": "../x", "gross_amount": 1}
+        ).status_code
+        == 422
+    )
+    with patch("cekrir.services.midtrans.list_transactions", return_value=[]):
+        assert client.get("/api/v1/midtrans/transactions").json() == []
+
+
+def test_location_esp_endpoint_returns_device_and_requires_location_access():
+    app = FastAPI()
+    app.include_router(location_router)
+    app.dependency_overrides[get_session] = lambda: Mock()
+    app.dependency_overrides[get_user_id] = lambda: uuid4()
+    for route in location_router.routes:
+        for dep in getattr(route, "dependencies", []):
+            if isinstance(dep.dependency, RequirePermission):
+                app.dependency_overrides[dep.dependency] = lambda: None
+    location_id = uuid4()
+    row = EspDevice(device_id="esp-1", location_id=location_id)
+    with patch("cekrir.services.devices.get_location_esp", return_value=row):
+        response = TestClient(app).get(f"/api/v1/locations/{location_id}/esp")
+    assert response.status_code == 200
+    assert response.json()["device_id"] == "esp-1"
+    with patch(
+        "cekrir.services.devices._owned_location",
+        side_effect=location_management.LocationResourceNotFound,
+    ):
+        with pytest.raises(location_management.LocationResourceNotFound):
+            devices.get_location_esp(Mock(), uuid4(), location_id)

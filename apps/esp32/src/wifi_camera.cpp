@@ -29,13 +29,13 @@ bool cameraReady = false;
 bool serverReady = false;
 bool sensorReady = false;
 bool buzzerOn = false;
-bool lightRed = false;
+int lightState = -1;
 uint32_t lastReconnect = 0;
 uint32_t lastSensorSample = 0;
 uint32_t successfulUploads = 0;
 camera_fb_t* pendingFrame = nullptr;
 DetectionSequence sequence;
-ProximityPolicy proximity(proximity_config::kTriggerDistanceCm,
+ProximityPolicy proximity(proximity_config::kMinDistanceCm, proximity_config::kTriggerDistanceCm,
                           proximity_config::kReleaseDistanceCm);
 
 bool safePin(int pin) {
@@ -58,7 +58,8 @@ bool sensorPinsValid() {
     if (!safePin(pins[i])) return false;
     for (unsigned j = 0; j < i; ++j) if (pins[i] == pins[j]) return false;
   }
-  return proximity_config::kTriggerDistanceCm > 0 &&
+  return proximity_config::kMinDistanceCm > 2 &&
+         proximity_config::kTriggerDistanceCm >= proximity_config::kMinDistanceCm &&
          proximity_config::kReleaseDistanceCm > proximity_config::kTriggerDistanceCm &&
          proximity_config::kSampleIntervalMs >= 60;
 }
@@ -76,10 +77,12 @@ void setBuzzer(bool enabled) {
   }
 }
 
-void setLight(bool red) {
-  if (red == lightRed) return;
-  lightRed = red;
-  rgbLedWrite(proximity_config::kRgbLedPin, red ? 32 : 0, red ? 0 : 32, 0);
+// 0: blue, 1: red, 2: green, 3: off.
+void setLight(int state) {
+  if (state == lightState) return;
+  lightState = state;
+  rgbLedWrite(proximity_config::kRgbLedPin, state == 1 ? 32 : 0,
+              state == 2 ? 32 : 0, state == 0 ? 32 : 0);
 }
 
 float readDistanceCm() {
@@ -208,10 +211,6 @@ void setup() {
   delay(1500);
   Serial.printf("Wi-Fi camera: %s\n", camera_pins::kName);
   Serial.println("Mode: one picture per proximity detection.");
-  if (!configured()) {
-    Serial.println("ERROR: Set Wi-Fi and camera password in wifi_camera_config.h.");
-    return;
-  }
   cameraReady = startCamera();
   sensorReady = sensorPinsValid();
   if (sensorReady) {
@@ -221,10 +220,14 @@ void setup() {
     pinMode(proximity_config::kBuzzerPin, OUTPUT);
     digitalWrite(proximity_config::kBuzzerPin,
                  proximity_config::kActiveBuzzer && !proximity_config::kActiveHigh ? HIGH : LOW);
-    rgbLedWrite(proximity_config::kRgbLedPin, 0, 32, 0);
+    setLight(0);
     Serial.println("Proximity sensor ready.");
   } else {
     Serial.println("ERROR: Set distinct safe proximity, buzzer and LED pins in proximity_config.h.");
+  }
+  if (!configured()) {
+    Serial.println("Wi-Fi not configured; pictures will not be uploaded.");
+    return;
   }
   server.on("/", HTTP_GET, home);
   server.on("/health", HTTP_GET, health);
@@ -242,17 +245,13 @@ void setup() {
 }
 
 void loop() {
-  if (!configured()) {
-    delay(1000);
-    return;
-  }
   uint32_t now = millis();
   if (sequence.active()) {
-    setLight(sequence.red(now));
+    setLight(sequence.green(now) ? 2 : sequence.red(now) ? 1 : 3);
     setBuzzer(sequence.beep(now));
     if (sequence.finishIfDue(now)) {
       setBuzzer(false);
-      setLight(false);
+      setLight(0);
       uploadFrame(pendingFrame);
       pendingFrame = nullptr;
     }
@@ -267,12 +266,16 @@ void loop() {
       Serial.printf("Object detected at %.1f cm. Capturing picture.\n", distance);
       now = millis();
       sequence.start(now);
-      setLight(true);
+      setLight(1);
       setBuzzer(true);
       pendingFrame = cameraReady ? esp_camera_fb_get() : nullptr;
       if (!pendingFrame) Serial.println("Camera capture failed or camera unavailable.");
       return;
     }
+  }
+  if (!configured()) {
+    delay(20);
+    return;
   }
   if (WiFi.status() == WL_CONNECTED) {
     if (!serverReady) {

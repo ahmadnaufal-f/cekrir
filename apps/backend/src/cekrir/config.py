@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     tracking_api_url: HttpUrl | None = None
     tracking_api_key: SecretStr | None = None
     ingest_api_key: SecretStr | None = None
+    environment: Literal["production", "staging"] = "production"
+    staging_allow_unauthenticated_esp: bool = False
+    midtrans_server_key: SecretStr | None = None
+    midtrans_environment: Literal["sandbox", "production"] = "sandbox"
     binderbyte_api_key: SecretStr | None = None
     # TODO: Configure the courier for automatic BinderByte detection lookups.
     binderbyte_detection_courier: str = ""
@@ -94,6 +98,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_provider(self) -> "Settings":
+        if self.staging_allow_unauthenticated_esp and self.environment != "staging":
+            raise ValueError("Unauthenticated ESP uploads are allowed only in staging")
         if self.tracking_provider == "http" and self.tracking_api_url is None:
             raise ValueError("CEKRIR_TRACKING_API_URL is required for the http provider")
         if bool(self.bootstrap_admin_email) != bool(self.bootstrap_admin_password):

@@ -1,0 +1,10 @@
+info:
+  name: Get ESP for location
+  type: http
+  seq: 13
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/locations/{{locationId}}/esp"
+  headers:
+    - name: Authorization
+      value: "Bearer {{accessToken}}"

@@ -32,24 +32,30 @@ void test_courier_matches_the_detection_api_contract() {
 }
 
 void test_proximity_triggers_once_and_rearms_after_clear() {
-  ProximityPolicy sensor(30.0f, 40.0f);
-  TEST_ASSERT_FALSE(sensor.update(20));
-  TEST_ASSERT_TRUE(sensor.update(20));
-  TEST_ASSERT_FALSE(sensor.update(20));
+  ProximityPolicy sensor(25.0f, 30.0f, 35.0f);
+  TEST_ASSERT_FALSE(sensor.update(25));
+  TEST_ASSERT_TRUE(sensor.update(30));
+  TEST_ASSERT_FALSE(sensor.update(27));
   TEST_ASSERT_FALSE(sensor.update(50));
   TEST_ASSERT_FALSE(sensor.update(50));
   TEST_ASSERT_FALSE(sensor.update(50));
-  TEST_ASSERT_FALSE(sensor.update(20));
-  TEST_ASSERT_TRUE(sensor.update(20));
+  TEST_ASSERT_FALSE(sensor.update(27));
+  TEST_ASSERT_TRUE(sensor.update(27));
 }
 
 void test_proximity_rejects_invalid_noise() {
-  ProximityPolicy sensor(30.0f, 40.0f);
+  ProximityPolicy sensor(25.0f, 30.0f, 35.0f);
   TEST_ASSERT_FALSE(sensor.update(0));
   TEST_ASSERT_FALSE(sensor.update(20));
-  TEST_ASSERT_FALSE(sensor.update(35));
-  TEST_ASSERT_FALSE(sensor.update(20));
-  TEST_ASSERT_TRUE(sensor.update(20));
+  TEST_ASSERT_FALSE(sensor.update(30.1f));
+  TEST_ASSERT_FALSE(sensor.update(25));
+  TEST_ASSERT_FALSE(sensor.update(24.9f));
+  TEST_ASSERT_FALSE(sensor.update(30));
+  TEST_ASSERT_TRUE(sensor.update(25));
+  TEST_ASSERT_FALSE(sensor.update(0));
+  TEST_ASSERT_FALSE(sensor.update(0));
+  TEST_ASSERT_FALSE(sensor.update(0));
+  TEST_ASSERT_FALSE(sensor.update(27));
 }
 
 void test_detection_sequence_timing() {
@@ -58,13 +64,15 @@ void test_detection_sequence_timing() {
   TEST_ASSERT_TRUE(sequence.red(100));
   TEST_ASSERT_TRUE(sequence.beep(100));
   TEST_ASSERT_FALSE(sequence.beep(300));
-  TEST_ASSERT_TRUE(sequence.red(3099));
-  TEST_ASSERT_FALSE(sequence.red(3100));
-  TEST_ASSERT_TRUE(sequence.beep(3100));
-  TEST_ASSERT_FALSE(sequence.beep(3300));
-  TEST_ASSERT_TRUE(sequence.beep(3500));
-  TEST_ASSERT_FALSE(sequence.finishIfDue(3699));
-  TEST_ASSERT_TRUE(sequence.finishIfDue(3700));
+  TEST_ASSERT_FALSE(sequence.red(350));
+  TEST_ASSERT_TRUE(sequence.red(600));
+  TEST_ASSERT_FALSE(sequence.green(5099));
+  TEST_ASSERT_TRUE(sequence.green(5100));
+  TEST_ASSERT_TRUE(sequence.beep(5100));
+  TEST_ASSERT_FALSE(sequence.beep(5300));
+  TEST_ASSERT_TRUE(sequence.beep(5500));
+  TEST_ASSERT_FALSE(sequence.finishIfDue(7099));
+  TEST_ASSERT_TRUE(sequence.finishIfDue(7100));
   TEST_ASSERT_FALSE(sequence.active());
 }
 
@@ -73,7 +81,7 @@ void test_detection_sequence_survives_timer_rollover() {
   sequence.start(UINT32_MAX - 100);
   TEST_ASSERT_TRUE(sequence.red(50));
   TEST_ASSERT_TRUE(sequence.beep(50));
-  TEST_ASSERT_TRUE(sequence.finishIfDue(3500));
+  TEST_ASSERT_TRUE(sequence.finishIfDue(6900));
 }
 
 int main() {

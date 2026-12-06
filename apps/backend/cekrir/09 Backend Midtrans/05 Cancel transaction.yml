@@ -1,0 +1,10 @@
+info:
+  name: Cancel transaction
+  type: http
+  seq: 5
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/midtrans/transactions/{{orderId}}/cancel"
+  headers:
+    - name: Authorization
+      value: "Bearer {{accessToken}}"

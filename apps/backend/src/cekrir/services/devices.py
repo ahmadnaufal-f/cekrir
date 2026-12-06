@@ -61,6 +61,23 @@ def authenticate_esp(session: Session, device_id: str, device_key: str | None) -
     return device_id, esp.location_id
 
 
+def authenticate_staging_esp(session: Session, device_id: str) -> tuple[str, UUID]:
+    esp = session.get(EspDevice, device_id)
+    if esp is None:
+        raise DeviceNotFound("ESP device not found")
+    esp.last_seen_at = datetime.now(UTC)
+    session.commit()
+    return device_id, esp.location_id
+
+
+def get_location_esp(session: Session, admin_id: UUID, location_id: UUID) -> EspDevice:
+    _owned_location(session, location_id, admin_id)
+    esp = session.scalar(select(EspDevice).where(EspDevice.location_id == location_id))
+    if esp is None:
+        raise DeviceNotFound("ESP is not assigned to this location")
+    return esp
+
+
 def _cipher(settings: Settings) -> Fernet:
     if not settings.cctv_encryption_key:
         raise EncryptionNotConfigured("CCTV encryption key is not configured")
