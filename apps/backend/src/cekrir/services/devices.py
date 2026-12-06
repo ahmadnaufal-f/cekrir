@@ -61,7 +61,7 @@ def authenticate_esp(session: Session, device_id: str, device_key: str | None) -
     return device_id, esp.location_id
 
 
-def authenticate_staging_esp(session: Session, device_id: str) -> tuple[str, UUID]:
+def lookup_registered_esp(session: Session, device_id: str) -> tuple[str, UUID]:
     esp = session.get(EspDevice, device_id)
     if esp is None:
         raise DeviceNotFound("ESP device not found")

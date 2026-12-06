@@ -16,7 +16,7 @@ from cekrir.services.cctv_photos import schedule_photo
 from cekrir.services.notifications import NotificationPublisher
 from cekrir.services.tracking import TrackingProvider
 from cekrir.validation.camera import jpeg_frame
-from cekrir.validation.device_auth import verified_esp
+from cekrir.validation.device_auth import registered_esp
 from cekrir.validation.shipments import CameraCourierInput, CameraFrameInput, DetectionInput
 
 router = APIRouter(prefix="/api/v1", tags=["detections"])
@@ -29,7 +29,7 @@ def capture_device_cctv(
     camera_id: UUID,
     request: Request,
     background_tasks: BackgroundTasks,
-    device: tuple[str, UUID] = Depends(verified_esp),
+    device: tuple[str, UUID] = Depends(registered_esp),
     session: Session = Depends(get_session),
 ):
     location_id = device[1]
@@ -68,7 +68,7 @@ async def ingest_device_frame(
     metadata: Annotated[CameraCourierInput, Query()],
     request: Request,
     background_tasks: BackgroundTasks,
-    device: tuple[str, UUID] = Depends(verified_esp),
+    device: tuple[str, UUID] = Depends(registered_esp),
     frame: bytes = Depends(jpeg_frame),
     session: Session = Depends(get_session),
     provider: TrackingProvider = Depends(get_provider),

@@ -18,11 +18,26 @@
 #ifndef CEKRIR_CCTV_ID
 #define CEKRIR_CCTV_ID ""
 #endif
+#ifndef CEKRIR_CCTV_API_BASE_URL
+#define CEKRIR_CCTV_API_BASE_URL "http://192.168.0.138:8000/api/v1"
+#endif
+#ifndef CEKRIR_CCTV_DEVICE_ID
+#define CEKRIR_CCTV_DEVICE_ID network_camera_config::kDeviceId
+#endif
+#ifndef CEKRIR_CCTV_DEVICE_KEY
+#define CEKRIR_CCTV_DEVICE_KEY network_camera_config::kDeviceKey
+#endif
+#ifndef CEKRIR_CCTV_ALLOW_PLAIN_HTTP
+#define CEKRIR_CCTV_ALLOW_PLAIN_HTTP true
+#endif
+#ifndef CEKRIR_CCTV_API_ROOT_CA
+#define CEKRIR_CCTV_API_ROOT_CA network_camera_config::kApiRootCa
+#endif
 
 namespace {
 constexpr int kTriggerPin = 14;
 constexpr int kEchoPin = 21;
-constexpr int kBuzzerPin = 47;
+constexpr int kBuzzerPin = 42;
 constexpr int kRgbLedPin = 48;
 constexpr uint32_t kSampleIntervalMs = 200;
 constexpr uint32_t kDistanceLogIntervalMs = 1000;
@@ -35,6 +50,81 @@ int lightState = -1;
 uint32_t lastSample = 0;
 uint32_t lastDistanceLog = 0;
 uint32_t lastWifiAttempt = 0;
+bool wifiReported = false;
+SemaphoreHandle_t serialLock = nullptr;
+
+void lockSerial() { if (serialLock) xSemaphoreTake(serialLock, portMAX_DELAY); }
+void unlockSerial() { if (serialLock) xSemaphoreGive(serialLock); }
+
+// Print a bounded response without buffering the entire body in RAM.
+class ResponseLog : public Stream {
+ public:
+  int available() override { return 0; }
+  int read() override { return -1; }
+  int peek() override { return -1; }
+  size_t write(uint8_t byte) override {
+    if (printed_ < 2048) {
+      Serial.write(byte);
+      ++printed_;
+    } else {
+      truncated_ = true;
+    }
+    return 1;
+  }
+  bool truncated() const { return truncated_; }
+
+ private:
+  size_t printed_ = 0;
+  bool truncated_ = false;
+};
+
+void logHttpResult(const char* label, HTTPClient& http, int status) {
+  lockSerial();
+  if (status < 0) {
+    Serial.printf("%s HTTP error %d: %s\n", label, status,
+                  HTTPClient::errorToString(status).c_str());
+    unlockSerial();
+    return;
+  }
+  Serial.printf("%s HTTP %d\n", label, status);
+  if (status == 204 || http.getSize() == 0) {
+    unlockSerial();
+    return;
+  }
+  Serial.print("Response: ");
+  ResponseLog output;
+  const int result = http.writeToStream(&output);
+  Serial.println();
+  if (output.truncated()) Serial.println("Response truncated after 2048 bytes.");
+  if (result < 0)
+    Serial.printf("Response read error %d: %s\n", result, HTTPClient::errorToString(result).c_str());
+  unlockSerial();
+}
+
+void sendPayloadToListener(camera_fb_t* image) {
+  if (!image) return;
+  lockSerial();
+  while (Serial.available()) Serial.read();
+  Serial.println("CEKRIR_PAYLOAD_READY");
+  const uint32_t started = millis();
+  bool requested = false;
+  while (millis() - started < 1500) {
+    if (Serial.available() && Serial.read() == 'p') {
+      requested = true;
+      break;
+    }
+    delay(5);
+  }
+  if (requested) {
+    Serial.printf("CEKRIR_PAYLOAD_JPEG %u\n", static_cast<unsigned>(image->len));
+    Serial.write(image->buf, image->len);
+    Serial.flush();
+    Serial.println("\nCEKRIR_PAYLOAD_END");
+  } else {
+    Serial.println("PC log listener not connected; payload.jpg was not saved.");
+  }
+  unlockSerial();
+}
 
 void setLight(int state) {
   if (lightState == state) return;
@@ -108,33 +198,41 @@ void releaseFrame() {
 }
 
 void sendCctvRequest() {
-  String base = network_camera_config::kApiBaseUrl;
+  String base = CEKRIR_CCTV_API_BASE_URL;
   bool tls = base.startsWith("https://");
   if (WiFi.status() != WL_CONNECTED || (!tls && (!base.startsWith("http://") ||
-      !network_camera_config::kAllowPlainHttp)) ||
-      (tls && (!strlen(network_camera_config::kApiRootCa) || time(nullptr) < 1700000000))) {
+      !CEKRIR_CCTV_ALLOW_PLAIN_HTTP)) ||
+      (tls && (!strlen(CEKRIR_CCTV_API_ROOT_CA) || time(nullptr) < 1700000000))) {
+    lockSerial();
     Serial.println("CCTV snapshot request skipped: check Wi-Fi and API settings.");
+    unlockSerial();
     return;
   }
   while (base.endsWith("/")) base.remove(base.length() - 1);
-  String url = base + "/devices/" + scan_policy::urlEncode(network_camera_config::kDeviceId).c_str() +
+  String url = base + "/devices/" + scan_policy::urlEncode(CEKRIR_CCTV_DEVICE_ID).c_str() +
                "/cctv/" + scan_policy::urlEncode(CEKRIR_CCTV_ID).c_str() + "/capture";
+  lockSerial();
+  Serial.printf("CCTV request: POST %s\nBody: empty\nX-Device-Key: %s\n", url.c_str(),
+                strlen(CEKRIR_CCTV_DEVICE_KEY) ? "configured (hidden)" : "not set");
+  unlockSerial();
   WiFiClient plain;
   WiFiClientSecure secure;
   HTTPClient http;
-  if (tls) secure.setCACert(network_camera_config::kApiRootCa);
+  if (tls) secure.setCACert(CEKRIR_CCTV_API_ROOT_CA);
   if (tls ? http.begin(secure, url) : http.begin(plain, url)) {
     http.setConnectTimeout(5000);
     http.setTimeout(10000);
     http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
-    if (strlen(network_camera_config::kDeviceKey))
-      http.addHeader("X-Device-Key", network_camera_config::kDeviceKey);
+    if (strlen(CEKRIR_CCTV_DEVICE_KEY))
+      http.addHeader("X-Device-Key", CEKRIR_CCTV_DEVICE_KEY);
     int status = http.POST("");
-    Serial.printf("CCTV snapshot request HTTP %d\n", status);
-    if (status == 202 && http.getSize() >= 0 && http.getSize() <= 2048)
-      Serial.println(http.getString());
+    logHttpResult("CCTV snapshot request", http, status);
     http.end();
-  } else Serial.println("Could not start CCTV snapshot request.");
+  } else {
+    lockSerial();
+    Serial.println("Could not start CCTV snapshot request.");
+    unlockSerial();
+  }
 }
 
 void requestCctvCapture(void*) {
@@ -164,6 +262,9 @@ void uploadFrame() {
   String url = base + "/devices/" + scan_policy::urlEncode(network_camera_config::kDeviceId).c_str() + "/frames";
   if (strlen(network_camera_config::kCourier))
     url += String("?courier=") + scan_policy::urlEncode(network_camera_config::kCourier).c_str();
+  Serial.printf("Image request: POST %s\nContent-Type: image/jpeg\nJPEG payload: %u bytes\nX-Device-Key: %s\n",
+                url.c_str(), static_cast<unsigned>(frame->len),
+                strlen(network_camera_config::kDeviceKey) ? "configured (hidden)" : "not set");
   WiFiClient plain;
   WiFiClientSecure secure;
   HTTPClient http;
@@ -177,9 +278,7 @@ void uploadFrame() {
     if (strlen(network_camera_config::kDeviceKey))
       http.addHeader("X-Device-Key", network_camera_config::kDeviceKey);
     int status = http.POST(frame->buf, frame->len);
-    Serial.printf("Frame upload HTTP %d\n", status);
-    if (status == 200 && http.getSize() >= 0 && http.getSize() <= 2048)
-      Serial.println(http.getString());
+    logHttpResult("Frame upload", http, status);
     http.end();
   } else Serial.println("Could not start HTTP request.");
   releaseFrame();
@@ -188,6 +287,7 @@ void uploadFrame() {
 
 void setup() {
   Serial.begin(115200);
+  serialLock = xSemaphoreCreateMutex();
   pinMode(kTriggerPin, OUTPUT);
   digitalWrite(kTriggerPin, LOW);
   pinMode(kEchoPin, INPUT);
@@ -203,17 +303,28 @@ void setup() {
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(network_camera_config::kWifiSsid, network_camera_config::kWifiPassword);
-  if (String(network_camera_config::kApiBaseUrl).startsWith("https://"))
+  if (String(network_camera_config::kApiBaseUrl).startsWith("https://") ||
+      String(CEKRIR_CCTV_API_BASE_URL).startsWith("https://"))
     configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
   Serial.println("Ready. Connecting to Wi-Fi.");
 }
 
 void loop() {
   uint32_t now = millis();
+  if (WiFi.status() == WL_CONNECTED && !wifiReported) {
+    wifiReported = true;
+    Serial.printf("Wi-Fi connected: SSID=%s IP=%s gateway=%s signal=%d dBm\n",
+                  WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
+                  WiFi.gatewayIP().toString().c_str(), WiFi.RSSI());
+  } else if (WiFi.status() != WL_CONNECTED && wifiReported) {
+    wifiReported = false;
+    Serial.println("Wi-Fi disconnected.");
+  }
   if (sequence.active()) {
     if (sequence.finishIfDue(now)) {
       setBuzzer(false);
       setLight(0);
+      sendPayloadToListener(frame);
       uploadFrame();
     } else {
       setLight(sequence.green(now) ? 2 : sequence.red(now) ? 1 : 3);

@@ -47,7 +47,7 @@ class RolePermissionMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         if path in self.PUBLIC_PATHS or not path.startswith("/api/v1/"):
             return await call_next(request)
-        # These routes use their own per-device credential dependency.
+        # ESP capture endpoints are currently public; the device ID must still be registered.
         if request.method == "POST" and re.fullmatch(
             r"/api/v1/devices/[A-Za-z0-9._:-]+/(?:frames|cctv/[0-9a-fA-F-]+/capture)", path
         ):
