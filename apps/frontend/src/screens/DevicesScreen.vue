@@ -406,6 +406,9 @@ onUnmounted(() => {
             "
             :icon="panelCategory === 'esp32' ? 'package' : 'camera'"
           >
+            <template v-if="panelCategory === 'esp32'" #icon>
+              <img class="device-empty-icon" src="/package.svg" alt="" />
+            </template>
             <template #actions>
               <RouterLink
                 v-if="showInstallationOffer"
@@ -737,6 +740,11 @@ onUnmounted(() => {
   border: 0;
   background: transparent;
   box-shadow: none;
+}
+.device-empty-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-bottom: 12px;
 }
 .device-panel :deep(.empty-state-card__actions) {
   flex-direction: column;
