@@ -247,10 +247,6 @@ onUnmounted(() => {
       :key="id ?? undefined"
       :class="id ? 'focused-page__content' : 'shipments-home__content'"
     >
-      <header v-if="id" class="shipment-detail-header">
-        <BackButton label="Kembali ke semua paket" @click="emit('back')" />
-        <h1 id="shipments-title">Detail paket</h1>
-      </header>
       <PullToRefresh
         v-if="id"
         :busy="busy || mutation"
@@ -261,6 +257,10 @@ onUnmounted(() => {
           refreshing: copy.detailsRefreshing,
         }"
       >
+        <header class="shipment-detail-header">
+          <BackButton label="Kembali ke semua paket" @click="emit('back')" />
+          <h1 id="shipments-title">Detail paket</h1>
+        </header>
         <p v-if="error" class="banner banner--error shipment-notice" role="alert">
           {{ error }}
           <button class="text-button" @click="load(true)">Coba lagi</button>
