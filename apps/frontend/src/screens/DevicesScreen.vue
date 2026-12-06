@@ -5,6 +5,7 @@ import EspFirmwareGenerator from '../components/EspFirmwareGenerator.vue'
 import AppIcon from '../components/AppIcon.vue'
 import TabSelector from '../components/TabSelector.vue'
 import DeviceCard from '../components/DeviceCard.vue'
+import EmptyState from '../components/EmptyState.vue'
 import DeviceRegistrationDialog from '../components/DeviceRegistrationDialog.vue'
 import DeviceManagementDialog from '../components/DeviceManagementDialog.vue'
 import { adminCopy } from '../lib/admin-copy'
@@ -323,7 +324,7 @@ onUnmounted(() => {
     </p>
     <template v-else>
       <section
-        v-if="showInstallationOffer"
+        v-if="showInstallationOffer && category === 'esp32' && inventory?.esp32"
         class="installation-entry"
         aria-labelledby="installation-entry-title"
       >
@@ -389,8 +390,45 @@ onUnmounted(() => {
           </button>
         </div>
         <template v-else-if="inventory">
-          <template v-if="panelCategory === 'esp32'">
-            <ul v-if="inventory.esp32" class="device-list">
+          <EmptyState
+            v-if="
+              panelCategory === 'esp32'
+                ? !inventory.esp32
+                : !inventory.cameras.length
+            "
+            :title="
+              panelCategory === 'esp32' ? copy.noEsp32 : copy.camerasEmpty
+            "
+            :description="
+              panelCategory === 'esp32'
+                ? esp32Description
+                : copy.camerasDescription
+            "
+            :icon="panelCategory === 'esp32' ? 'package' : 'camera'"
+          >
+            <template #actions>
+              <RouterLink
+                v-if="showInstallationOffer"
+                class="button button--primary"
+                :to="{ name: 'installation-order' }"
+              >
+                Pesan jasa pemasangan
+              </RouterLink>
+              <RouterLink
+                class="button button--quiet"
+                :to="{
+                  name:
+                    panelCategory === 'esp32' ? 'esp32-setup' : 'bardi-setup',
+                }"
+              >
+                <AppIcon name="book" />{{
+                  panelCategory === 'esp32' ? copy.guideEsp32 : copy.guideCamera
+                }}
+              </RouterLink>
+            </template>
+          </EmptyState>
+          <template v-else-if="panelCategory === 'esp32' && inventory.esp32">
+            <ul class="device-list">
               <li>
                 <DeviceCard
                   :id="inventory.esp32.id"
@@ -406,18 +444,9 @@ onUnmounted(() => {
                 />
               </li>
             </ul>
-            <p v-else class="device-panel__empty content-inset">
-              {{ copy.noEsp32 }}
-            </p>
           </template>
           <template v-else>
-            <p
-              v-if="!inventory.cameras.length"
-              class="device-panel__empty content-inset"
-            >
-              {{ copy.camerasEmpty }}
-            </p>
-            <ul v-else class="device-list">
+            <ul class="device-list">
               <li v-for="camera in inventory.cameras" :key="camera.id">
                 <DeviceCard
                   :id="camera.id"
@@ -470,7 +499,12 @@ onUnmounted(() => {
           </template>
         </template>
         <div
-          v-if="panelCategory === 'esp32' || !services || inventory"
+          v-if="
+            !inventory ||
+            (panelCategory === 'esp32'
+              ? inventory.esp32
+              : inventory.cameras.length)
+          "
           class="device-panel__actions content-inset"
           :class="{
             'device-panel__actions--registered':
@@ -698,10 +732,21 @@ onUnmounted(() => {
 .device-panel__state .button {
   margin-top: 14px;
 }
-.device-panel__empty {
-  margin: 24px 0 0;
-  color: #53675a;
-  line-height: 1.6;
+.device-panel :deep(.empty-state-card) {
+  margin-top: 16px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.device-panel :deep(.empty-state-card__actions) {
+  flex-direction: column;
+  align-items: stretch;
+}
+.device-panel :deep(.empty-state-card__actions .button) {
+  min-height: 44px;
+  gap: 8px;
+  text-align: center;
+  text-decoration: none;
 }
 .device-panel__actions {
   display: grid;
