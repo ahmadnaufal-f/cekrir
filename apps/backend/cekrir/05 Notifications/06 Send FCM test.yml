@@ -1,0 +1,25 @@
+info:
+  name: Send FCM test notification
+  type: http
+  seq: 6
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/notifications/fcm/{{fcmDeviceId}}/test"
+  headers:
+    - name: Authorization
+      value: "Bearer {{accessToken}}"
+  body:
+    type: none
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Firebase accepted the test message", function () {
+          expect(res.status).to.equal(200);
+          expect(res.body.status).to.equal("accepted_by_fcm");
+          expect(res.body.message_id).to.be.a("string");
+        });
+docs:
+  content: |-
+    Staging only. Sign in as the device owner, register that device's real FCM token using Register FCM token, and set fcmDeviceId to the returned device_id. The backend needs CEKRIR_ENVIRONMENT=staging and CEKRIR_FIREBASE_CREDENTIALS_FILE pointing to a Firebase service account for the same Firebase project as the app. A 200 confirms Firebase accepted the message, not that the device received it. Keep the Android app in the background and check the notification tray; the current app ignores fcm.test while foregrounded.
+  type: text/markdown

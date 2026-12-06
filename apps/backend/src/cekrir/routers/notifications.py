@@ -18,11 +18,48 @@ from cekrir.middleware import RequirePermission
 from cekrir.schemas import NotificationRead
 from cekrir.services import email_notifications, notifications, push_notifications
 from cekrir.services.email import EmailUnavailable
-from cekrir.validation.devices import FcmRegistration, FcmUnregister
+from cekrir.validation.devices import FcmDeviceRead, FcmRegistration, FcmUnregister
 from cekrir.validation.notifications import EmailNotificationInput
 from cekrir.validation.payments import IdempotencyKey
 
 router = APIRouter(prefix="/api/v1", tags=["notifications"])
+
+
+@router.get(
+    "/notifications/fcm",
+    response_model=list[FcmDeviceRead],
+    dependencies=[Depends(RequirePermission("users:read"))],
+)
+def list_fcm_devices(
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    session: Session = Depends(get_session),
+):
+    return push_notifications.list_devices(session, limit, offset)
+
+
+@router.post(
+    "/notifications/fcm/{device_id}/test",
+    dependencies=[Depends(RequirePermission("notifications:read"))],
+)
+def test_fcm(
+    device_id: UUID,
+    request: Request,
+    user_id: UUID = Depends(get_user_id),
+    session: Session = Depends(get_session),
+):
+    if request.app.state.settings.environment != "staging":
+        raise HTTPException(status_code=404, detail="Not found")
+    publisher = request.app.state.notification_publisher.push
+    if publisher is None:
+        raise HTTPException(status_code=503, detail="Firebase is not configured")
+    try:
+        message_id = publisher.send_test(session, user_id, device_id)
+    except push_notifications.PushLocationNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except push_notifications.PushTestUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"status": "accepted_by_fcm", "message_id": message_id}
 
 
 @router.post(

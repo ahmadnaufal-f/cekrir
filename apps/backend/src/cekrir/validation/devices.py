@@ -70,5 +70,12 @@ class FcmRegistration(BaseModel):
     location_id: UUID
 
 
+class FcmDeviceRead(BaseModel):
+    device_id: UUID
+    user_id: UUID
+    user_email: str
+    location_ids: list[UUID]
+
+
 class FcmUnregister(BaseModel):
     token: SecretStr = Field(min_length=1, max_length=4096)
