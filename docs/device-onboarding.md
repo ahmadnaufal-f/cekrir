@@ -59,6 +59,7 @@ The optional `TUYA_CCTV_DEVICE_ID` keeps legacy single-camera deployments workin
    ```
 
    The API container user must be able to traverse the host directories and read the file. If the file is missing, Compose fails instead of creating a directory in its place. The JSON must be in place before starting the API, including one-off API containers used for migrations.
+
 3. After login, the Android app requests push permission and sends its FCM token and location ID to `POST /api/v1/notifications/fcm`. The server allows registration only for the location's admin or members. A user can register multiple devices and a device may be associated with multiple locations. Remove registrations on logout using `POST /api/v1/notifications/fcm/unregister` with the token, or `DELETE /api/v1/notifications/fcm/{device_id}`.
 4. When a package arrives from a location-mapped camera or ESP, the backend attempts to send FCM to active, verified users who still belong to that location. Delivery is best effort and requires Firebase credentials; there is no retry queue. Email and frontend notifications remain separate channels. The existing in-app list and WebSocket are not yet location-scoped.
 
