@@ -48,6 +48,7 @@ const categories: readonly DeviceCategory[] = ['esp32', 'bardi']
 const copy = adminCopy.devices
 const deviceArt = new URL('../assets/dashboard/perangkat.webp', import.meta.url)
   .href
+const cameraArt = new URL('../assets/dashboard/cctv.webp', import.meta.url).href
 const esp32SourceHref = configuredReference(esp32SetupContent, 'source')
 const inventory = shallowRef<DeviceInventory | null>(null)
 const inventoryState = shallowRef<'loading' | 'ready' | 'error'>('loading')
@@ -404,10 +405,13 @@ onUnmounted(() => {
                 ? esp32Description
                 : copy.camerasDescription
             "
-            :icon="panelCategory === 'esp32' ? 'package' : 'camera'"
           >
-            <template v-if="panelCategory === 'esp32'" #icon>
-              <img class="device-empty-icon" src="/package.svg" alt="" />
+            <template #icon>
+              <img
+                class="device-empty-icon"
+                :src="panelCategory === 'esp32' ? deviceArt : cameraArt"
+                alt=""
+              />
             </template>
             <template #actions>
               <RouterLink
@@ -742,8 +746,9 @@ onUnmounted(() => {
   box-shadow: none;
 }
 .device-empty-icon {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 7rem;
+  height: 7rem;
+  object-fit: contain;
   margin-bottom: 12px;
 }
 .device-panel :deep(.empty-state-card__actions) {
