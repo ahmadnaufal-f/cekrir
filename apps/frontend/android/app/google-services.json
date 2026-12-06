@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "626600577415",
+    "project_id": "cekrir-app",
+    "storage_bucket": "cekrir-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:626600577415:android:c2fa9f0a6fa4ed92996b22",
+        "android_client_info": {
+          "package_name": "com.cekrir.cekrir"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCHIErl41MJ7r3YU5qIycvEiNSx3IwDkmA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:626600577415:android:bde6e429b2a1b1ed996b22",
+        "android_client_info": {
+          "package_name": "id.cekrir.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCHIErl41MJ7r3YU5qIycvEiNSx3IwDkmA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

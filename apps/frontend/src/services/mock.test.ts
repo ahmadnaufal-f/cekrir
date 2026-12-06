@@ -369,6 +369,7 @@ describe('mock services', () => {
   it('keeps the ESP32 limit and prior camera selection on failures, without echoing camera credentials', async () => {
     const harness = createMockHarness()
     await signInAdmin(harness)
+    expect((await harness.services.devices.inventory()).cameras).toEqual([])
     const created = await harness.services.devices.registerEsp32('Papan Demo')
     expect(created.inventory.esp32?.name).toBe('Papan Demo')
     expect(created.credential).toContain('DEMO-ONLY-NOT-VALID')
@@ -391,8 +392,11 @@ describe('mock services', () => {
     expect(JSON.stringify(inventory)).not.toContain(
       cameraInput.connection.password,
     )
+    const secondInventory = await harness.services.devices.registerCamera({
+      name: 'Kamera Kedua',
+    })
     const firstId = inventory.cameras[0]!.id
-    const secondId = inventory.cameras[1]!.id
+    const secondId = secondInventory.cameras[1]!.id
     expect(
       (await harness.services.devices.selectCamera(firstId))
         .selectedDeliveryCameraId,
@@ -429,9 +433,8 @@ describe('mock services', () => {
     const { devices } = harness.services
     const created = await devices.registerEsp32('Papan Demo')
     const device = created.inventory.esp32!
-    const selected = await devices.selectCamera(
-      created.inventory.cameras[0]!.id,
-    )
+    const inventory = await devices.registerCamera({ name: 'Kamera Teras' })
+    const selected = await devices.selectCamera(inventory.cameras[0]!.id)
 
     await expect(devices.renameEsp32(device.id, '   ')).rejects.toMatchObject({
       status: 422,
@@ -471,10 +474,8 @@ describe('mock services', () => {
     const harness = createMockHarness()
     await signInAdmin(harness)
     const { devices } = harness.services
-    const { cameras } = await devices.inventory()
-    const camera = cameras.find(
-      ({ configurationState }) => configurationState === 'incomplete',
-    )!
+    const { cameras } = await devices.registerCamera({ name: 'Kamera Garasi' })
+    const camera = cameras[0]!
     const selected = await devices.selectCamera(camera.id)
 
     harness.controls.failNext('camera-update')
@@ -511,24 +512,28 @@ describe('mock services', () => {
     const harness = createMockHarness()
     await signInAdmin(harness)
     const { devices } = harness.services
-    const [porch, garage] = (await devices.inventory()).cameras
-    const selected = await devices.selectCamera(porch!.id)
+    const { cameras } = await devices.registerCamera({ name: 'Kamera Teras' })
+    const porch = cameras[0]!
+    const garage = (
+      await devices.registerCamera({ name: 'Kamera Garasi' })
+    ).cameras[1]!
+    const selected = await devices.selectCamera(porch.id)
 
     harness.controls.failNext('camera-removal')
-    await expect(devices.removeCamera(porch!.id)).rejects.toMatchObject({
+    await expect(devices.removeCamera(porch.id)).rejects.toMatchObject({
       status: 503,
     })
     expect(await devices.inventory()).toEqual(selected)
-    expect(await devices.removeCamera(garage!.id)).toMatchObject({
+    expect(await devices.removeCamera(garage.id)).toMatchObject({
       cameras: [porch],
-      selectedDeliveryCameraId: porch!.id,
+      selectedDeliveryCameraId: porch.id,
     })
-    expect(await devices.removeCamera(porch!.id)).toMatchObject({
+    expect(await devices.removeCamera(porch.id)).toMatchObject({
       cameras: [],
       selectedDeliveryCameraId: null,
     })
     await expect(
-      devices.updateCamera(garage!.id, { name: 'Garasi' }),
+      devices.updateCamera(garage.id, { name: 'Garasi' }),
     ).rejects.toMatchObject({
       status: 404,
     })

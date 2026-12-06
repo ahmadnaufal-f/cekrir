@@ -315,7 +315,15 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <PullToRefresh :busy="refreshBusy" :on-refresh="retryList">
+    <PullToRefresh
+      :busy="refreshBusy"
+      :on-refresh="retryList"
+      :labels="{
+        pull: deliveryCopy.pullHint,
+        release: deliveryCopy.pullRelease,
+        refreshing: deliveryCopy.pullRefreshing,
+      }"
+    >
       <div v-if="listError" class="banner banner--error" role="alert">
         <span>{{ listErrorMessage }}</span>
         <button

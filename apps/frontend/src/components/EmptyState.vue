@@ -17,7 +17,9 @@ const headingId = useId()
 
 <template>
   <section class="empty-state-card" :aria-labelledby="headingId">
-    <AppIcon class="empty-state-card__icon" :name="icon" />
+    <slot name="icon">
+      <AppIcon class="empty-state-card__icon" :name="icon" />
+    </slot>
     <h3 :id="headingId" class="empty-state-card__title">{{ title }}</h3>
     <p class="empty-state-card__description">{{ description }}</p>
     <div v-if="$slots.actions" class="empty-state-card__actions">

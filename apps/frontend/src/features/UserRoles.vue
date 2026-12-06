@@ -119,7 +119,15 @@ onUnmounted(() => {
 </script>
 <template>
   <section class="members-page" aria-label="Daftar pengguna dan peran">
-    <PullToRefresh :busy="loading || saving" :on-refresh="load">
+    <PullToRefresh
+      :busy="loading || saving"
+      :on-refresh="load"
+      :labels="{
+        pull: 'Tarik ke bawah untuk memperbarui',
+        release: 'Lepaskan untuk memperbarui',
+        refreshing: 'Memperbarui pengguna…',
+      }"
+    >
       <div v-if="listError" class="banner banner--error" role="alert">
         <p>{{ listError }}</p>
         <button type="button" class="text-button" @click="load">

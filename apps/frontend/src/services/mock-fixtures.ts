@@ -146,19 +146,6 @@ export const OTHER_HOUSEHOLD_DELIVERY: DeliveryDetail = Object.freeze({
 
 export const INITIAL_DEMO_INVENTORY: DeviceInventory = Object.freeze({
   esp32: null,
-  cameras: [
-    {
-      id: 'camera-demo-porch',
-      name: 'Kamera Teras Demo',
-      configurationState: 'configured',
-      verificationState: 'not_tested',
-    },
-    {
-      id: 'camera-demo-garage',
-      name: 'Kamera Garasi Demo',
-      configurationState: 'incomplete',
-      verificationState: 'not_tested',
-    },
-  ],
+  cameras: [],
   selectedDeliveryCameraId: null,
 } as DeviceInventory)
