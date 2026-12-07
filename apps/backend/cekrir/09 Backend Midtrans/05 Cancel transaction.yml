@@ -8,3 +8,8 @@ http:
   headers:
     - name: Authorization
       value: "Bearer {{accessToken}}"
+  body:
+    type: none
+docs:
+  content: Cancels the selected order through Midtrans when its current state allows cancellation. This changes the real transaction in the backend's configured Midtrans environment.
+  type: text/markdown

@@ -39,6 +39,10 @@ variables:
     value: "TEST123456"
   - name: paymentId
     value: ""
+  - name: orderId
+    value: "replace-with-unique-order-id"
+  - name: installationOrderId
+    value: ""
   - name: emailIdempotencyKey
     value: "test-email-001"
   - name: paymentIdempotencyKey

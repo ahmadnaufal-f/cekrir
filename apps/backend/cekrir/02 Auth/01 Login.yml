@@ -14,6 +14,15 @@ http:
         "password": "helloadmin123"
       }
 
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200 && typeof res.body?.access_token === "string" && res.body.access_token) {
+          bru.setCollectionVar("accessToken", res.body.access_token);
+          bru.setVar("accessToken", res.body.access_token);
+        }
+
 settings:
   encodeUrl: true
   timeout: 0

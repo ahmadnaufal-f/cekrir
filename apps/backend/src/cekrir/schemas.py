@@ -125,5 +125,5 @@ class PaymentRead(BaseModel):
     reference: str
     amount: int
     currency: Literal["IDR"]
-    status: Literal["draft"]
+    status: str
     created_at: datetime

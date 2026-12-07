@@ -8,3 +8,6 @@ http:
   headers:
     - name: Authorization
       value: "Bearer {{accessToken}}"
+docs:
+  content: Set orderId to the order you created. A successful response is an image/png QR code; view or save the image in Bruno. A 409 means the Midtrans transaction ID is unavailable; check transaction status first.
+  type: text/markdown

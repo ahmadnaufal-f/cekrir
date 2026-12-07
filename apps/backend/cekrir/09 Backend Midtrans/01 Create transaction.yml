@@ -13,7 +13,16 @@ http:
   body:
     type: json
     data: |-
-      {"order_id": "replace-with-unique-order-id", "gross_amount": 10000}
+      {"order_id": "{{orderId}}", "gross_amount": 10000}
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("QRIS transaction was created", function () {
+          expect(res.status).to.equal(201);
+          expect(res.body).to.have.property("order_id");
+          expect(res.body).to.have.property("status");
+        });
 docs:
-  content: Use a new order ID for each charge. If the request fails, check status with the same order ID before creating another charge.
+  content: Set orderId to a new unique value and edit gross_amount in IDR before sending. Optionally add installation_order_id as a UUID to link a pending installation order; the amount must match its quote. Use Get QR image afterwards. If the request fails, check status with the same order ID before creating another charge.
   type: text/markdown

@@ -10,7 +10,6 @@ from cekrir.db.model.location_device import (
     FcmDeviceLocation,
     LocationMember,
 )
-from cekrir.db.model.midtrans import MidtransTransaction
 from cekrir.db.model.notification import Notification
 from cekrir.db.model.payment import Payment
 from cekrir.db.model.role import Permission, Role, RolePermission
@@ -30,7 +29,6 @@ __all__ = [
     "Location",
     "LocationMember",
     "Notification",
-    "MidtransTransaction",
     "Payment",
     "Permission",
     "Role",
