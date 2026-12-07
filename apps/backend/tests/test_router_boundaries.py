@@ -98,7 +98,9 @@ def test_esp_frame_limits_tracking_response_to_status():
         ],
     )
     with patch("cekrir.services.detections.ingest_frame", return_value=frame):
-        result = ingest_esp_frame(b"jpeg", "device", CameraCourierInput(), Mock(), Mock(), Mock())
+        result = ingest_esp_frame(
+            b"jpeg", "device", CameraCourierInput(), Mock(), Mock(), Mock(), location_id=uuid4()
+        )
     assert result.detections[0].tracking == {"summary": {"status": "DELIVERED"}}
 
 

@@ -252,11 +252,73 @@ def test_midtrans_status_and_cancel_refresh_only_owned_order():
         assert send.call_args.args[2] == "/v2/ORDER1/status"
         data["transaction_status"] = "cancel"
         send.return_value = httpx.Response(200, json=data)
-        assert midtrans.cancel(session, owner, settings, "ORDER1").status == "cancel"
+        cancelled = midtrans.cancel(session, owner, settings, "ORDER1")
+        assert cancelled.status == "settlement"
+        assert cancelled.midtrans_status == "cancel"
+        assert cancelled.simulated_settlement is True
         assert send.call_args.args[2] == "/v2/ORDER1/cancel"
+        assert midtrans.status(session, owner, settings, "ORDER1").status == "settlement"
         with pytest.raises(midtrans.MidtransNotFound):
             midtrans.cancel(session, uuid4(), settings, "ORDER1")
-        assert send.call_count == 2
+        assert send.call_count == 3
+
+
+def test_production_cancellation_stays_cancelled():
+    settings = Settings(
+        _env_file=None, midtrans_server_key="test-key", midtrans_environment="production"
+    )
+    owner = uuid4()
+    row = Payment(order_id="ORDER1", user_id=owner, amount=10000, environment="production")
+    session = Mock()
+    session.scalar.return_value = row
+    data = {
+        "order_id": "ORDER1", "transaction_id": str(uuid4()),
+        "transaction_status": "cancel", "gross_amount": "10000.00",
+    }
+    with patch("cekrir.services.midtrans._request", return_value=httpx.Response(200, json=data)):
+        result = midtrans.cancel(session, owner, settings, "ORDER1")
+    assert result.status == result.midtrans_status == "cancel"
+    assert not result.simulated_settlement
+
+
+def test_sandbox_cancel_does_not_simulate_without_provider_confirmation():
+    settings = Settings(_env_file=None, midtrans_server_key="test-key")
+    owner = uuid4()
+    row = Payment(order_id="ORDER1", user_id=owner, amount=10000, environment="sandbox")
+    session = Mock()
+    session.scalar.return_value = row
+    data = {
+        "order_id": "ORDER1", "transaction_id": str(uuid4()),
+        "transaction_status": "pending", "gross_amount": "10000.00",
+    }
+    with (
+        patch("cekrir.services.midtrans._request", return_value=httpx.Response(200, json=data)),
+        pytest.raises(midtrans.MidtransConflict, match="did not confirm cancellation"),
+    ):
+        midtrans.cancel(session, owner, settings, "ORDER1")
+    assert not row.simulated_settlement
+
+
+def test_sandbox_simulated_settlement_marks_linked_installation_paid():
+    settings = Settings(_env_file=None, midtrans_server_key="test-key")
+    owner = uuid4()
+    row = Payment(
+        order_id="ORDER1", user_id=owner, amount=10000, environment="sandbox",
+        installation_order_id=uuid4(),
+    )
+    order = Mock(status="pending")
+    session = Mock()
+    session.scalar.side_effect = [row, order]
+    data = {
+        "order_id": "ORDER1", "transaction_id": str(uuid4()),
+        "transaction_status": "cancel", "gross_amount": "10000.00",
+    }
+    with patch("cekrir.services.midtrans._request", return_value=httpx.Response(200, json=data)):
+        result = midtrans.cancel(session, owner, settings, "ORDER1")
+    assert result.status == "settlement"
+    assert result.midtrans_status == "cancel"
+    assert result.simulated_settlement is True
+    assert order.status == "paid"
 
 
 def test_midtrans_installation_payment_validates_owner_and_amount():
@@ -338,6 +400,7 @@ def test_esp_frame_route_passes_registered_id_and_jpeg_to_ingestion():
         )
     assert result.status_code == 200
     assert ingest.call_args.args[:2] == (b"jpeg", "esp-1")
+    assert ingest.call_args.kwargs["location_id"] == location_id
 
 
 def test_main_app_allows_registered_esp_frame_without_credentials():
@@ -395,6 +458,10 @@ def test_staging_esp_route_decodes_a_real_barcode_without_a_courier():
     assert result.json()["detections"][0]["shipment_id"] == str(shipment_id)
     assert result.json()["detections"][0]["created"] is True
     assert register.call_args.args[1].courier is None
+    assert register.call_args.kwargs["location_id"] == session.get.return_value.location_id
+    assert result.json()["detections"][0]["location_id"] == str(
+        session.get.return_value.location_id
+    )
 
 
 def test_midtrans_router_routes_and_enforces_input_and_permissions():

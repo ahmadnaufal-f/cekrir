@@ -85,12 +85,14 @@ class ShipmentRepository:
         )
         return [NotificationRead.model_validate(row) for row in rows]
 
-    def find_shipment(self, payload: ResiInput | DetectionInput) -> Shipment | None:
+    def find_shipment(
+        self, payload: ResiInput | DetectionInput, location_id: UUID | None = None
+    ) -> Shipment | None:
         return self.session.scalar(
             select(Shipment).where(
                 Shipment.courier == payload.courier,
                 Shipment.resi_number == payload.resi_number,
-                Shipment.location_id.is_(None),
+                Shipment.location_id == location_id,
             )
         )
 
@@ -176,7 +178,8 @@ class ShipmentRepository:
             )
 
     def register(
-        self, payload: ResiInput | DetectionInput, snapshot: TrackingSnapshot, provider: str
+        self, payload: ResiInput | DetectionInput, snapshot: TrackingSnapshot, provider: str,
+        location_id: UUID | None = None,
     ) -> tuple[ShipmentRead, bool, NotificationRead | None]:
         camera = isinstance(payload, DetectionInput)
         created_notification = None
@@ -186,6 +189,7 @@ class ShipmentRepository:
                 .values(
                     resi_number=payload.resi_number,
                     courier=payload.courier,
+                    location_id=location_id,
                     source=ShipmentSource.CAMERA if camera else ShipmentSource.MANUAL,
                     camera_id=payload.camera_id if camera else None,
                     status=ShipmentStatus.DELIVERED if camera else ShipmentStatus(snapshot.status),
@@ -204,7 +208,7 @@ class ShipmentRepository:
                     .where(
                         Shipment.courier == payload.courier,
                         Shipment.resi_number == payload.resi_number,
-                        Shipment.location_id.is_(None),
+                        Shipment.location_id == location_id,
                     )
                     .with_for_update()
                 )
@@ -268,7 +272,7 @@ class ShipmentRepository:
     def _notify(self, shipment: Shipment, title: str, *, arrived: bool = False) -> Notification:
         notification = Notification(
             shipment_id=shipment.id,
-            location_id=(
+            location_id=shipment.location_id or (
                 detection_location_id(self.session, shipment.camera_id)
                 if shipment.camera_id
                 else None

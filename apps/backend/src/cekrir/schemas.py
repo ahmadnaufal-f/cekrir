@@ -17,6 +17,7 @@ class LocationRead(BaseModel):
 
 class FrameDetection(BaseModel):
     resi_number: str
+    location_id: UUID | None = None
     shipment_id: UUID | None = None
     created: bool
     tracking: dict | None = None
@@ -45,6 +46,7 @@ class ShipmentRead(TrackingSnapshot):
 
     id: UUID
     resi_number: str
+    location_id: UUID | None = None
     courier: str | None
     source: Literal["manual", "camera", "screenshot"]
     camera_id: str | None

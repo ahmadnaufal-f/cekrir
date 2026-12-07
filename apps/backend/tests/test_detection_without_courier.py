@@ -13,7 +13,7 @@ def test_frame_without_courier_creates_and_deduplicates_shipment(client):
     jpeg = BytesIO()
     image.save(jpeg, format="JPEG", quality=85)
     url = "/api/v1/detections/frame?camera_id=esp-test"
-    headers = {"Content-Type": "image/jpeg"}
+    headers = {"Content-Type": "image/jpeg", "X-Ingest-Key": "test-key"}
     first = client.post(url, content=jpeg.getvalue(), headers=headers)
     second = client.post(url, content=jpeg.getvalue(), headers=headers)
 

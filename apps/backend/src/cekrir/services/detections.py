@@ -1,4 +1,5 @@
 import logging
+from uuid import UUID
 
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
@@ -27,8 +28,12 @@ def ingest_detection(
     provider: TrackingProvider,
     publisher: NotificationPublisher,
     settings: Settings | None = None,
+    *,
+    location_id: UUID | None = None,
 ) -> DetectionResult:
-    shipment, created, notification = register_shipment(session, payload, provider)
+    shipment, created, notification = register_shipment(
+        session, payload, provider, location_id=location_id
+    )
     if notification:
         publisher.publish(notification)
 
@@ -59,6 +64,8 @@ def ingest_frame(
     provider: TrackingProvider,
     publisher: NotificationPublisher,
     settings: Settings | None = None,
+    *,
+    location_id: UUID | None = None,
 ) -> CameraFrameResult:
     candidates: dict[str, str] = {}
     for code in decode_frame(frame):
@@ -71,12 +78,15 @@ def ingest_frame(
         return CameraFrameResult(ambiguous=len(candidates) > 1)
     resi_number = next(iter(candidates.values()))
     payload = DetectionInput(resi_number=resi_number, **metadata.model_dump())
-    result = ingest_detection(session, payload, provider, publisher, settings)
+    result = ingest_detection(
+        session, payload, provider, publisher, settings, location_id=location_id
+    )
     return CameraFrameResult(
         detected_count=1,
         detections=[
             FrameDetection(
                 resi_number=result.shipment.resi_number,
+                location_id=location_id,
                 shipment_id=result.shipment.id,
                 created=result.created,
                 tracking=result.tracking,
@@ -93,6 +103,8 @@ def ingest_esp_frame(
     provider: TrackingProvider,
     publisher: NotificationPublisher,
     settings: Settings | None = None,
+    *,
+    location_id: UUID,
 ) -> CameraFrameResult:
     result = ingest_frame(
         frame,
@@ -101,6 +113,7 @@ def ingest_esp_frame(
         provider,
         publisher,
         settings,
+        location_id=location_id,
     )
     # Keep the response small for ESP firmware; full tracking is available through
     # /tracking/binderbyte, rather than sending address/history data to the device.

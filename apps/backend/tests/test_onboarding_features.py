@@ -6,11 +6,13 @@ from uuid import uuid4
 import pytest
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
+from sqlalchemy import select
 
 from cekrir.config import Settings
-from cekrir.db.model import CctvCamera
+from cekrir.db.model import CctvCamera, EspDevice, Location, LocationMember, Role, User
 from cekrir.schemas import NotificationRead
-from cekrir.services import binderbyte, devices
+from cekrir.services import accounts, binderbyte, devices
+from cekrir.services.auth import hash_password
 from cekrir.services.push_notifications import PushNotificationPublisher
 from cekrir.validation.devices import CctvCreate, CctvRead
 from cekrir.validation.tracking import BinderByteInput
@@ -109,12 +111,59 @@ def test_fcm_sends_arrival_notifications_and_skips_other_events():
         send.assert_called_once()
 
 
-def test_login_provision_device_and_register_fcm(client, database_url):
-    credentials = {"email": "seed-admin@example.test", "password": "isolated-test-admin-password"}
+@pytest.mark.parametrize("existing_device", [False, True])
+def test_provision_location_does_not_create_an_esp(existing_device):
+    location = Location(id=uuid4(), name="Home")
+    esp = (
+        EspDevice(device_id="registered-esp", location_id=location.id) if existing_device else None
+    )
+    session = Mock()
+    session.scalar.side_effect = [location, esp]
+
+    assert accounts.provision_location(session, User(id=uuid4())) == (
+        location.id,
+        "registered-esp" if existing_device else None,
+    )
+    session.add.assert_not_called()
+    session.flush.assert_not_called()
+
+
+def test_provision_new_location_does_not_create_an_esp():
+    session = Mock()
+    session.scalar.side_effect = [None, None]
+    location_id = uuid4()
+    session.flush.side_effect = lambda: setattr(session.add.call_args.args[0], "id", location_id)
+
+    assert accounts.provision_location(session, User(id=uuid4())) == (location_id, None)
+    session.add.assert_called_once()
+    assert isinstance(session.add.call_args.args[0], Location)
+
+
+def test_login_requires_explicit_device_assignment_and_registers_fcm(client, database_url):
+    password = "isolated-test-password"
+    credentials = {"email": f"onboarding-admin-{uuid4()}@example.test", "password": password}
+    member_credentials = {
+        "email": f"onboarding-member-{uuid4()}@example.test",
+        "password": password,
+    }
+    with client.app.state.session_factory.begin() as session:
+        password_hash = hash_password(password)
+        for role, user_credentials in (("admin", credentials), ("member", member_credentials)):
+            session.add(
+                User(
+                    email=user_credentials["email"],
+                    full_name="Onboarding test",
+                    password_hash=password_hash,
+                    role_record=session.scalar(select(Role).where(Role.code == role)),
+                    is_active=True,
+                    email_verified_at=datetime.now(UTC),
+                )
+            )
     first = client.post("/api/v1/auth/login", json=credentials)
     second = client.post("/api/v1/auth/login", json=credentials)
     assert first.status_code == second.status_code == 200
     login = first.json()
+    assert login["esp_device_id"] is None
     assert (login["location_id"], login["esp_device_id"]) == (
         second.json()["location_id"],
         second.json()["esp_device_id"],
@@ -130,11 +179,15 @@ def test_login_provision_device_and_register_fcm(client, database_url):
     listed = client.get("/api/v1/locations", headers=headers).json()
     matching_location = next(item for item in listed if item["id"] == location_id)
     assert matching_location["esp_device_id"] == login["esp_device_id"]
+    device_id = f"esp-{uuid4()}"
+    assigned = client.put(f"/api/v1/locations/{location_id}/esp/{device_id}", headers=headers)
+    assert assigned.status_code == 200
+    assert client.post("/api/v1/auth/login", json=credentials).json()["esp_device_id"] == device_id
     result = client.post(f"/api/v1/locations/{location_id}/esp/credentials", headers=headers)
     assert result.status_code == 200
     assert result.headers["cache-control"] == "no-store"
-    device_id, key = result.json()["device_id"], result.json()["device_key"]
-    assert device_id == login["esp_device_id"]
+    assert result.json()["device_id"] == device_id
+    key = result.json()["device_key"]
     # Registered ESP endpoints currently accept requests without a device key.
     url = f"/api/v1/devices/{device_id}/frames?courier=jne"
     assert client.post(url, content=b"x", headers={"Content-Type": "image/jpeg"}).status_code == 422
@@ -190,7 +243,7 @@ def test_login_provision_device_and_register_fcm(client, database_url):
 
     member_login = client.post(
         "/api/v1/auth/login",
-        json={"email": "seed-member@example.test", "password": "isolated-test-member-password"},
+        json=member_credentials,
     ).json()
     assert member_login["location_id"] is None
     assert member_login["esp_device_id"] is None
@@ -203,26 +256,22 @@ def test_login_provision_device_and_register_fcm(client, database_url):
         ).status_code
         == 404
     )
-    assert (
-        client.put(
-            f"/api/v1/locations/{location_id}/members/{member_id}", headers=headers
-        ).status_code
-        == 200
-    )
+    with client.app.state.session_factory.begin() as session:
+        session.add(LocationMember(location_id=location_id, user_id=member_id))
     member_again = client.post(
         "/api/v1/auth/login",
-        json={"email": "seed-member@example.test", "password": "isolated-test-member-password"},
+        json=member_credentials,
     ).json()
     assert (member_again["location_id"], member_again["esp_device_id"]) == (
         location_id,
-        login["esp_device_id"],
+        device_id,
     )
     member_refresh = client.post(
         "/api/v1/auth/refresh", json={"refresh_token": member_again["refresh_token"]}
     ).json()
     assert (member_refresh["location_id"], member_refresh["esp_device_id"]) == (
         location_id,
-        login["esp_device_id"],
+        device_id,
     )
     assert (
         client.post(
