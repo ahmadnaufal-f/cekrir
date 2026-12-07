@@ -1,0 +1,15 @@
+info:
+  name: Get standard QR
+  type: http
+  seq: 8
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/midtrans/transactions/{{orderId}}/qr/standard"
+  headers:
+    - name: Authorization
+      value: "Bearer {{accessToken}}"
+    - name: Accept
+      value: image/png
+docs:
+  content: Returns the original standard Midtrans QR image without the branded border. Set orderId to the transaction to inspect.
+  type: text/markdown

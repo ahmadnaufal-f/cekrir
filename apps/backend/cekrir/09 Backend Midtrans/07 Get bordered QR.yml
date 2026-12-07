@@ -1,0 +1,15 @@
+info:
+  name: Get bordered QR
+  type: http
+  seq: 7
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/midtrans/transactions/{{orderId}}/qr/bordered"
+  headers:
+    - name: Authorization
+      value: "Bearer {{accessToken}}"
+    - name: Accept
+      value: image/png
+docs:
+  content: Returns the original bordered Midtrans QR image when available, otherwise falls back to the standard image. Set orderId to the transaction to inspect.
+  type: text/markdown

@@ -94,17 +94,32 @@ def transaction_status(
 
 
 @router.get(
-    "/{order_id}/qr",
+    "/{order_id}/qr/bordered",
     dependencies=[Depends(RequirePermission("payments:read"))],
     responses={200: {"content": {"image/png": {}}}},
 )
-def transaction_qr(
+def transaction_bordered_qr(
     order_id: OrderId,
     request: Request,
     user_id: UUID = Depends(get_user_id),
     session: Session = Depends(get_session),
 ):
-    image = call(midtrans.qr, session, user_id, request.app.state.settings, order_id)
+    image = call(midtrans.qr, session, user_id, request.app.state.settings, order_id, "bordered")
+    return Response(image, media_type="image/png", headers={"Cache-Control": "private, no-store"})
+
+
+@router.get(
+    "/{order_id}/qr/standard",
+    dependencies=[Depends(RequirePermission("payments:read"))],
+    responses={200: {"content": {"image/png": {}}}},
+)
+def transaction_standard_qr(
+    order_id: OrderId,
+    request: Request,
+    user_id: UUID = Depends(get_user_id),
+    session: Session = Depends(get_session),
+):
+    image = call(midtrans.qr, session, user_id, request.app.state.settings, order_id, "standard")
     return Response(image, media_type="image/png", headers={"Cache-Control": "private, no-store"})
 
 

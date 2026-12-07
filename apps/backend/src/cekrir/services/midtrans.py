@@ -1,6 +1,8 @@
 """Midtrans Core API client. Transactions remain owned by their creating user."""
 
+import re
 from decimal import Decimal, InvalidOperation
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 import httpx
@@ -71,6 +73,42 @@ def _owned(
     return row
 
 
+def _qr_action_url(data: dict, environment: str, action_name: str) -> str | None:
+    allowed_hosts = (
+        {"api.sandbox.midtrans.com", "merchants-app.sbx.midtrans.com"}
+        if environment == "sandbox" else {"api.midtrans.com"}
+    )
+    actions = data.get("actions")
+    if not isinstance(actions, list):
+        return None
+    for action in actions:
+        if not isinstance(action, dict) or action.get("name") != action_name:
+            continue
+        url = action.get("url")
+        if not isinstance(url, str) or action.get("method") != "GET":
+            continue
+        try:
+            parsed = urlsplit(url)
+        except ValueError:
+            continue
+        if (
+            parsed.scheme == "https"
+            and parsed.netloc in allowed_hosts
+            and not parsed.query
+            and not parsed.fragment
+            and len(url) <= 512
+            and re.fullmatch(
+                r"/v4/qris/(?:gopay/)?[A-Za-z0-9_-]+/qr-code"
+                if action_name == "generate-qr-code-v2"
+                else r"/v2/qris/[0-9a-fA-F-]{36}/qr-code",
+                parsed.path,
+            )
+            and (action_name != "generate-qr-code" or parsed.netloc.startswith("api."))
+        ):
+            return url
+    return None
+
+
 def _update(
     session: Session, row: Payment, response: httpx.Response
 ) -> Payment:
@@ -88,6 +126,12 @@ def _update(
         raise MidtransError("Invalid Midtrans response; check transaction status") from exc
     row.transaction_id = transaction_id
     row.status = status
+    border_url = _qr_action_url(data, row.environment, "generate-qr-code-v2")
+    if border_url is not None:
+        row.midtrans_border_qr_url = border_url
+    standard_url = _qr_action_url(data, row.environment, "generate-qr-code")
+    if standard_url is not None and urlsplit(standard_url).path.split("/")[3] == transaction_id:
+        row.midtrans_standard_qr_url = standard_url
     if row.installation_order_id is not None and status == "settlement":
         order = session.scalar(
             select(InstallationOrder)
@@ -199,15 +243,49 @@ def cancel(
     return _update(session, row, _request(settings, "POST", f"/v2/{order_id}/cancel"))
 
 
-def qr(session: Session, user_id: UUID, settings: Settings, order_id: str) -> bytes:
+def qr(
+    session: Session, user_id: UUID, settings: Settings, order_id: str, variant: str
+) -> bytes:
     row = _owned(session, user_id, order_id, settings)
-    if not row.transaction_id:
-        raise MidtransConflict("Transaction ID unavailable; check transaction status first")
-    try:
-        transaction_id = str(UUID(row.transaction_id))
-    except ValueError as exc:
-        raise MidtransError("Invalid stored transaction ID") from exc
-    response = _request(settings, "GET", f"/v2/qris/{transaction_id}/qr-code")
-    if not response.content.startswith(b"\x89PNG\r\n\x1a\n") or len(response.content) > 2_000_000:
-        raise MidtransError("Midtrans returned an invalid QR image")
-    return response.content
+    standard_url = row.midtrans_standard_qr_url
+    if not standard_url and row.transaction_id:
+        try:
+            transaction_id = str(UUID(row.transaction_id))
+            host = (
+                "api.sandbox.midtrans.com" if row.environment == "sandbox" else "api.midtrans.com"
+            )
+            standard_url = f"https://{host}/v2/qris/{transaction_id}/qr-code"
+        except ValueError:
+            pass
+    candidates = []
+    if variant == "bordered":
+        candidates.append(("generate-qr-code-v2", row.midtrans_border_qr_url))
+    if variant in ("bordered", "standard"):
+        candidates.append(("generate-qr-code", standard_url))
+    attempted = False
+    for name, stored_url in candidates:
+        action = {"actions": [{"name": name, "method": "GET", "url": stored_url}]}
+        url = _qr_action_url(action, row.environment, name)
+        if url is None:
+            continue
+        if name == "generate-qr-code" and (
+            not row.transaction_id or urlsplit(url).path.split("/")[3] != row.transaction_id
+        ):
+            continue
+        attempted = True
+        try:
+            if urlsplit(url).netloc.startswith("api."):
+                response = _request(settings, "GET", urlsplit(url).path)
+            else:
+                response = httpx.get(url, timeout=15, follow_redirects=False)
+                response.raise_for_status()
+            if (
+                response.content.startswith(b"\x89PNG\r\n\x1a\n")
+                and len(response.content) <= 2_000_000
+            ):
+                return response.content
+        except (httpx.HTTPError, MidtransError):
+            continue
+    if not attempted:
+        raise MidtransConflict("Requested QR URL unavailable; check transaction status")
+    raise MidtransError("Midtrans QR image request failed")

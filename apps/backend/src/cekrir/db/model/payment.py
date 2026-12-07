@@ -38,6 +38,8 @@ class Payment(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, server_default=text("'draft'"))
     order_id: Mapped[str | None] = mapped_column(String(50))
     transaction_id: Mapped[str | None] = mapped_column(String(100))
+    midtrans_border_qr_url: Mapped[str | None] = mapped_column(String(512))
+    midtrans_standard_qr_url: Mapped[str | None] = mapped_column(String(512))
     environment: Mapped[str | None] = mapped_column(String(16))
     installation_order_id: Mapped[UUID | None] = mapped_column(
         PgUUID(as_uuid=True), ForeignKey("installation_orders.id", ondelete="RESTRICT"), index=True
