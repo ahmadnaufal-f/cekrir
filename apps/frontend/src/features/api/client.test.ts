@@ -36,7 +36,7 @@ afterEach(() => {
 })
 
 describe('API session transport', () => {
-  it('uses location-scoped installation quotes and rejects unsafe checkout URLs', async () => {
+  it('uses the location-scoped installation checkout contract', async () => {
     const address = {
       recipient_name: 'Penerima Demo',
       phone: '+6281234567890',
@@ -57,8 +57,13 @@ describe('API session transport', () => {
       .mockResolvedValueOnce(
         json({ ...order, checkout_url: 'https://pay.example/checkout' }),
       )
+      .mockResolvedValueOnce(json({ ...order, checkout_url: null }))
+      .mockResolvedValueOnce(json(order))
       .mockResolvedValueOnce(
         json({ ...order, checkout_url: 'http://pay.example/checkout' }),
+      )
+      .mockResolvedValueOnce(
+        json({ ...order, status: 'paid', checkout_url: null }),
       )
     expect(
       createApiClient({ installationCheckoutEnabled: false }).installation,
@@ -79,15 +84,37 @@ describe('API session transport', () => {
 
     await expect(
       installation.createOrder('quote-1', 'retry-key', signal),
-    ).resolves.toMatchObject(order)
+    ).resolves.toEqual({
+      ...order,
+      checkout_url: 'https://pay.example/checkout',
+    })
     const [url, request] = fetch.mock.calls[3]!
     expect(url).toBe('/api/v1/locations/location-1/installation/orders')
     expect(request.headers.get('Authorization')).toBe('Bearer access')
     expect(request.headers.get('Idempotency-Key')).toBe('retry-key')
     expect(JSON.parse(request.body)).toEqual({ quote_id: 'quote-1' })
+    await expect(installation.current(signal)).resolves.toEqual({
+      ...order,
+      checkout_url: null,
+    })
+    expect(fetch.mock.calls[4]?.[0]).toBe(
+      '/api/v1/locations/location-1/installation/orders/current',
+    )
+    await expect(installation.getOrder('order-1', signal)).resolves.toEqual({
+      ...order,
+      checkout_url: null,
+    })
+    expect(fetch.mock.calls[5]?.[0]).toBe(
+      '/api/v1/locations/location-1/installation/orders/order-1',
+    )
     await expect(
       installation.getOrder('order-1', signal),
     ).rejects.toMatchObject({ code: 'invalid_installation_response' })
+    await expect(installation.getOrder('order-1', signal)).resolves.toEqual({
+      ...order,
+      status: 'paid',
+      checkout_url: null,
+    })
   })
 
   it('distinguishes a provisioned ESP32 from connected hardware for installation eligibility', async () => {

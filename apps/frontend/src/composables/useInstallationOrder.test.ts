@@ -5,6 +5,7 @@ import type {
   InstallationQuote,
   InstallationService,
 } from '../features/installation/contracts'
+import { createInstallationMock } from '../features/installation/mock'
 import { ServiceError } from '../services/contracts'
 import { useInstallationOrder } from './useInstallationOrder'
 
@@ -52,7 +53,10 @@ function makeService(overrides: Partial<InstallationService> = {}) {
 }
 
 describe('useInstallationOrder', () => {
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
 
   it('validates the address before requesting a quote', async () => {
     const service = makeService()
@@ -64,12 +68,14 @@ describe('useInstallationOrder', () => {
     expect(service.quote).not.toHaveBeenCalled()
     expect(state.fieldErrors.value.recipient_name).toBeTruthy()
 
-    Object.assign(state.address, validAddress)
+    const formattedPhone = '+62  (812)  -  (345)  -  (  6789  )'
+    Object.assign(state.address, validAddress, { phone: formattedPhone })
     await state.checkAddress()
     expect(service.quote).toHaveBeenCalledOnce()
     expect(vi.mocked(service.quote).mock.calls[0][0].recipient_name).toBe(
       'Sari',
     )
+    expect(vi.mocked(service.quote).mock.calls[0][0].phone).toBe(formattedPhone)
     scope.stop()
   })
 
@@ -90,15 +96,15 @@ describe('useInstallationOrder', () => {
     const uuid = vi.spyOn(crypto, 'randomUUID').mockReturnValue(key)
     await state.createOrder()
     expect(state.order.value).toBeNull()
+    expect(service.current).toHaveBeenCalledTimes(2)
     expect(service.createOrder).toHaveBeenCalledWith(
       'quote-1',
       key,
       expect.any(AbortSignal),
     )
 
-    vi.mocked(service.current).mockResolvedValueOnce(null)
     await state.createOrder()
-    expect(service.current).toHaveBeenCalledTimes(2) // initial restore, then retry lookup
+    expect(service.current).toHaveBeenCalledTimes(3)
     expect(
       vi
         .mocked(service.createOrder)
@@ -109,6 +115,39 @@ describe('useInstallationOrder', () => {
     ])
     expect(state.order.value).toEqual(pendingOrder)
     expect(uuid).toHaveBeenCalledOnce()
+    scope.stop()
+  })
+
+  it('recovers a pending order immediately after a provider error', async () => {
+    const pendingWithoutUrl = { ...pendingOrder, checkout_url: null }
+    const paidOrder = { ...pendingWithoutUrl, status: 'paid' as const }
+    const service = makeService({
+      createOrder: vi
+        .fn()
+        .mockRejectedValue(new ServiceError('http_502', 'Provider error', 502)),
+      current: vi
+        .fn()
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(pendingWithoutUrl),
+      getOrder: vi.fn().mockResolvedValue(paidOrder),
+    })
+    const scope = effectScope()
+    const state = scope.run(() => useInstallationOrder(service, 'live'))!
+    await settle()
+    Object.assign(state.address, validAddress)
+    await state.checkAddress()
+    await state.createOrder()
+
+    expect(service.createOrder).toHaveBeenCalledOnce()
+    expect(state.order.value).toEqual(pendingWithoutUrl)
+    expect(state.quote.value).toBeNull()
+
+    await state.refreshOrder()
+    expect(service.getOrder).toHaveBeenCalledWith(
+      'order-1',
+      expect.any(AbortSignal),
+    )
+    expect(state.order.value).toEqual(paidOrder)
     scope.stop()
   })
 
@@ -135,5 +174,49 @@ describe('useInstallationOrder', () => {
     expect(service.current).toHaveBeenCalledTimes(2)
     expect(state.order.value).toEqual(pendingOrder)
     scope.stop()
+  })
+
+  it('keeps demo checkout pending while the payment confirmation is checked', async () => {
+    vi.useFakeTimers()
+    const service = createInstallationMock(() => true)
+    const confirm = vi.spyOn(service.demoPayment!, 'confirm')
+    const scope = effectScope()
+    const state = scope.run(() => useInstallationOrder(service, 'mock'))!
+    await settle()
+    Object.assign(state.address, validAddress)
+    await state.checkAddress()
+    await state.createOrder()
+
+    const payment = state.simulatePayment()
+    await state.simulatePayment()
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(state.operation.value).toBe('status')
+    expect(state.order.value?.status).toBe('pending')
+
+    await vi.advanceTimersByTimeAsync(300)
+    await payment
+    expect(state.operation.value).toBeNull()
+    expect(state.order.value?.status).toBe('paid')
+    scope.stop()
+  })
+
+  it('leaves demo checkout pending if the user leaves during confirmation', async () => {
+    vi.useFakeTimers()
+    const service = createInstallationMock(() => true)
+    const scope = effectScope()
+    const state = scope.run(() => useInstallationOrder(service, 'mock'))!
+    await settle()
+    Object.assign(state.address, validAddress)
+    await state.checkAddress()
+    await state.createOrder()
+
+    const payment = state.simulatePayment()
+    scope.stop()
+    await vi.advanceTimersByTimeAsync(2_300)
+    await payment
+    expect((await service.current(new AbortController().signal))?.status).toBe(
+      'pending',
+    )
   })
 })

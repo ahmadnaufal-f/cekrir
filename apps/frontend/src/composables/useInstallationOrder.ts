@@ -119,9 +119,14 @@ export function useInstallationOrder(
         try {
           result = await api.createOrder(currentQuote.id, checkoutKey, signal)
         } catch (cause) {
-          if (!(cause instanceof ServiceError) || cause.status !== 409)
+          if (
+            signal.aborted ||
+            !(cause instanceof ServiceError) ||
+            (cause.status !== 0 && cause.status !== 409 && cause.status < 500)
+          )
             throw cause
           result = await api.current(signal)
+          if (!result && cause.status !== 409) throw cause
         }
       }
       if (signal.aborted) return
@@ -160,7 +165,7 @@ export function useInstallationOrder(
     const pending = order.value
     if (mode !== 'mock' || pending?.status !== 'pending') return
     return run('status', async (api) => {
-      const result = await api.simulatePayment?.(pending.id)
+      const result = await api.demoPayment?.confirm(pending.id, signal)
       if (!signal.aborted && result) order.value = result
     })
   }

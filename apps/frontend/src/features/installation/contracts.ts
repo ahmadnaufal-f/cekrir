@@ -38,7 +38,10 @@ export interface InstallationService {
     signal: AbortSignal,
   ): Promise<InstallationOrder>
   getOrder(id: string, signal: AbortSignal): Promise<InstallationOrder>
-  simulatePayment?(id: string): Promise<InstallationOrder>
+  demoPayment?: {
+    qrUrl: string
+    confirm(id: string, signal: AbortSignal): Promise<InstallationOrder>
+  }
 }
 
 export function validateInstallationAddress(input: InstallationAddress) {
@@ -54,7 +57,8 @@ export function validateInstallationAddress(input: InstallationAddress) {
   if (!address.recipient_name || address.recipient_name.length > 100)
     errors.recipient_name = 'Isi nama penerima, maksimal 100 karakter.'
   if (
-    !/^\+?[0-9 ()-]{8,30}$/.test(address.phone) ||
+    address.phone.length > 40 ||
+    !/^\+?[0-9 ()-]+$/.test(address.phone) ||
     !/^\+?\d{8,15}$/.test(address.phone.replace(/[ ()-]/g, ''))
   )
     errors.phone = 'Masukkan nomor telepon yang berisi 8–15 angka.'
@@ -126,12 +130,14 @@ export function parseInstallationOrder(value: unknown): InstallationOrder {
       'invalid_installation_response',
       'Status pembayaran belum dapat ditampilkan. Coba lagi.',
     )
-  const checkoutUrl =
-    status === 'pending' ? secureCheckoutUrl(checkout_url) : null
-  if (status === 'pending' && !checkoutUrl)
-    throw new ServiceError(
-      'invalid_installation_response',
-      'Halaman pembayaran belum tersedia. Coba lagi.',
-    )
+  let checkoutUrl = null
+  if (status === 'pending' && checkout_url != null) {
+    checkoutUrl = secureCheckoutUrl(checkout_url)
+    if (!checkoutUrl)
+      throw new ServiceError(
+        'invalid_installation_response',
+        'Halaman pembayaran belum tersedia. Coba lagi.',
+      )
+  }
   return { ...price, status, checkout_url: checkoutUrl }
 }
