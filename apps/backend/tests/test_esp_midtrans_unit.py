@@ -100,18 +100,106 @@ def test_midtrans_ownership_and_qr_url_are_restricted():
         amount=10000,
         environment="sandbox",
         transaction_id=str(transaction_id),
+        midtrans_border_qr_url="https://api.sandbox.midtrans.com/v4/qris/A12025ExampleID/qr-code",
         status="pending",
     )
     session = Mock()
     session.scalar.return_value = row
     with pytest.raises(midtrans.MidtransNotFound):
-        midtrans.qr(session, other_id, settings, "ORDER1")
+        midtrans.qr(session, other_id, settings, "ORDER1", "bordered")
     png = b"\x89PNG\r\n\x1a\nexample"
     with patch(
         "cekrir.services.midtrans._request", return_value=httpx.Response(200, content=png)
     ) as send:
-        assert midtrans.qr(session, user_id, settings, "ORDER1") == png
-    assert send.call_args.args[2] == f"/v2/qris/{transaction_id}/qr-code"
+        assert midtrans.qr(session, user_id, settings, "ORDER1", "bordered") == png
+    assert send.call_args.args[2] == "/v4/qris/A12025ExampleID/qr-code"
+
+
+def test_midtrans_saves_only_trusted_bordered_qr_action():
+    settings = Settings(_env_file=None, midtrans_server_key="sandbox-key")
+    user_id = uuid4()
+    row = Payment(order_id="ORDER1", user_id=user_id, amount=10000, environment="sandbox")
+    data = {
+        "order_id": "ORDER1", "transaction_id": str(uuid4()),
+        "transaction_status": "pending", "gross_amount": "10000.00",
+        "actions": [
+            {"name": "generate-qr-code", "method": "GET", "url": "https://example.com/qr"},
+            {"name": "generate-qr-code-v2", "method": "GET",
+             "url": "https://merchants-app.sbx.midtrans.com/v4/qris/gopay/A12025ExampleID/qr-code"},
+        ],
+    }
+    session = Mock()
+    midtrans._update(session, row, httpx.Response(201, json=data))
+    url = "https://merchants-app.sbx.midtrans.com/v4/qris/gopay/A12025ExampleID/qr-code"
+    assert row.midtrans_border_qr_url == url
+    session.scalar.return_value = row
+    with patch("cekrir.services.midtrans.httpx.get", return_value=httpx.Response(
+        200, content=b"\x89PNG\r\n\x1a\noriginal", request=httpx.Request("GET", url)
+    )) as request:
+        assert midtrans.qr(session, user_id, settings, "ORDER1", "bordered").endswith(b"original")
+    assert request.call_args.args[0] == url
+    assert "auth" not in request.call_args.kwargs
+    data["actions"][1]["url"] = "https://attacker.example/v4/qris/A12025ExampleID/qr-code"
+    row.midtrans_border_qr_url = None
+    row.transaction_id = None
+    midtrans._update(session, row, httpx.Response(200, json=data))
+    assert row.midtrans_border_qr_url is None
+    row.transaction_id = None
+    with pytest.raises(midtrans.MidtransConflict, match="Requested QR URL unavailable"):
+        midtrans.qr(session, user_id, settings, "ORDER1", "bordered")
+
+
+def test_midtrans_saves_both_qr_urls_and_falls_back_only_when_requested():
+    settings = Settings(_env_file=None, midtrans_server_key="sandbox-key")
+    user_id, transaction_id = uuid4(), str(uuid4())
+    row = Payment(order_id="ORDER1", user_id=user_id, amount=10000, environment="sandbox")
+    standard = f"https://api.sandbox.midtrans.com/v2/qris/{transaction_id}/qr-code"
+    bordered = "https://merchants-app.sbx.midtrans.com/v4/qris/gopay/A12025ExampleID/qr-code"
+    data = {
+        "order_id": "ORDER1", "transaction_id": transaction_id,
+        "transaction_status": "pending", "gross_amount": "10000.00",
+        "actions": [
+            {"name": "generate-qr-code", "method": "GET", "url": standard},
+            {"name": "generate-qr-code-v2", "method": "GET", "url": bordered},
+        ],
+    }
+    session = Mock()
+    midtrans._update(session, row, httpx.Response(201, json=data))
+    assert row.midtrans_standard_qr_url == standard
+    assert row.midtrans_border_qr_url == bordered
+    session.scalar.return_value = row
+    png = b"\x89PNG\r\n\x1a\nstandard"
+    with (
+        patch("cekrir.services.midtrans.httpx.get", side_effect=httpx.ConnectError("offline")),
+        patch(
+            "cekrir.services.midtrans._request", return_value=httpx.Response(200, content=png)
+        ) as get,
+    ):
+        assert midtrans.qr(session, user_id, settings, "ORDER1", "bordered") == png
+        assert get.call_args.args[2] == f"/v2/qris/{transaction_id}/qr-code"
+        assert midtrans.qr(session, user_id, settings, "ORDER1", "standard") == png
+
+
+def test_midtrans_qr_endpoint_returns_original_png_bytes():
+    app = FastAPI()
+    app.include_router(midtrans_router)
+    app.state.settings = Settings(_env_file=None, midtrans_server_key="sandbox-key")
+    app.dependency_overrides[get_session] = lambda: Mock()
+    app.dependency_overrides[get_user_id] = lambda: uuid4()
+    for route in midtrans_router.routes:
+        for dep in route.dependencies:
+            if isinstance(dep.dependency, RequirePermission):
+                app.dependency_overrides[dep.dependency] = lambda: None
+    png = b"\x89PNG\r\n\x1a\noriginal-provider-image"
+    with patch("cekrir.services.midtrans.qr", return_value=png) as get_qr:
+        assert TestClient(app).get("/api/v1/midtrans/transactions/ORDER1/qr").status_code == 404
+        for suffix, variant in (("/qr/bordered", "bordered"), ("/qr/standard", "standard")):
+            response = TestClient(app).get(f"/api/v1/midtrans/transactions/ORDER1{suffix}")
+            assert response.status_code == 200
+            assert response.headers["content-type"] == "image/png"
+            assert response.content == png
+            if variant:
+                assert get_qr.call_args.args[-1] == variant
 
 
 def test_midtrans_creation_reserves_order_and_does_not_retry_charge():
