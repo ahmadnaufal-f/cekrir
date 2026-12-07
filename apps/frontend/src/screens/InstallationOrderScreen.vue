@@ -152,10 +152,12 @@ onUnmounted(() => {
       }"
     >
       <aside class="installation-order__aside">
-        <img
-          :src="installationIllustration"
-          alt="Riri teknisi siap membantu pemasangan di rumah"
-        />
+        <div class="installation-order__illustration">
+          <img
+            :src="installationIllustration"
+            alt="Riri teknisi siap membantu pemasangan di rumah"
+          />
+        </div>
       </aside>
 
       <section class="installation-order__main">
@@ -1025,20 +1027,27 @@ onUnmounted(() => {
 }
 
 .installation-order__aside {
+  /* The first 96 pixels of the 600-pixel source are transparent padding. */
+  --illustration-visible-width: 0.84;
   position: sticky;
   top: 24px;
+  display: grid;
   grid-area: illustration;
-  overflow: hidden;
-  border-radius: 12px;
-  background: transparent;
+  aspect-ratio: 3 / 2;
+  place-items: center;
 }
 
-.installation-order__aside img {
+.installation-order__illustration {
+  width: calc(100% * var(--illustration-visible-width));
+  overflow: hidden;
+}
+
+.installation-order__illustration img {
   display: block;
-  width: 100%;
-  aspect-ratio: 3 / 2;
-  object-fit: contain;
-  object-position: center;
+  width: calc(100% / var(--illustration-visible-width));
+  max-width: none;
+  height: auto;
+  margin-left: calc(100% - 100% / var(--illustration-visible-width));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1073,11 +1082,20 @@ onUnmounted(() => {
   }
 
   .installation-order__aside {
+    --illustration-height: clamp(110px, 32vw, 165px);
     position: static;
+    height: var(--illustration-height);
+    aspect-ratio: auto;
   }
 
-  .installation-order__aside img {
-    height: clamp(110px, 32vw, 165px);
+  .installation-order__illustration {
+    width: min(
+      calc(100% * var(--illustration-visible-width)),
+      calc(
+        var(--illustration-height) * 600 / 317 *
+          var(--illustration-visible-width)
+      )
+    );
   }
 }
 
