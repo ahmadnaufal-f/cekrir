@@ -1,5 +1,5 @@
 info:
-  name: Cancel transaction
+  name: Cancel transaction (simulate settlement in sandbox)
   type: http
   seq: 5
 http:
@@ -11,5 +11,5 @@ http:
   body:
     type: none
 docs:
-  content: Cancels the selected order through Midtrans when its current state allows cancellation. This changes the real transaction in the backend's configured Midtrans environment.
+  content: Cancels the selected transaction in Midtrans. In sandbox only, a confirmed cancellation is recorded locally as a simulated settlement and marks a linked pending installation order as paid. Check simulated_settlement and midtrans_status in the response. In production, cancellation remains cancellation.
   type: text/markdown

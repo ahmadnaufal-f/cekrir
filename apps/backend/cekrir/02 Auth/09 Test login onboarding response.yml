@@ -19,11 +19,13 @@ runtime:
           expect(res.body).to.have.property("esp_device_id");
           if (res.body.user.role === "admin") {
             expect(res.body.location_id).to.be.a("string").and.not.empty;
-            expect(res.body.esp_device_id).to.be.a("string").and.not.empty;
           } else if (res.body.location_id === null) {
             expect(res.body.esp_device_id).to.equal(null);
           }
+          if (res.body.esp_device_id !== null) {
+            expect(res.body.esp_device_id).to.be.a("string").and.not.empty;
+          }
         });
 docs:
-  content: Login can create an admin's default location and ESP identifier. Copy tokens and IDs from the response into the selected environment; keep tokens private.
+  content: Login can create an admin's default location. The ESP ID is null until a device is explicitly assigned. Copy tokens and IDs from the response into the selected environment; keep tokens private.
   type: text/markdown

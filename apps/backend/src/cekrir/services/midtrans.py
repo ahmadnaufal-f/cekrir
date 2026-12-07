@@ -110,7 +110,7 @@ def _qr_action_url(data: dict, environment: str, action_name: str) -> str | None
 
 
 def _update(
-    session: Session, row: Payment, response: httpx.Response
+    session: Session, row: Payment, response: httpx.Response, *, simulate_cancel: bool = False
 ) -> Payment:
     try:
         data = response.json()
@@ -124,15 +124,26 @@ def _update(
             raise ValueError("Invalid status")
     except (ValueError, KeyError, TypeError, InvalidOperation) as exc:
         raise MidtransError("Invalid Midtrans response; check transaction status") from exc
+    if simulate_cancel and status != "cancel":
+        raise MidtransConflict("Midtrans did not confirm cancellation; payment was not simulated")
     row.transaction_id = transaction_id
-    row.status = status
+    row.midtrans_status = status
+    if simulate_cancel:
+        row.simulated_settlement = True
+    elif status != "cancel":
+        row.simulated_settlement = False
+    row.status = (
+        "settlement"
+        if row.environment == "sandbox" and row.simulated_settlement and status == "cancel"
+        else status
+    )
     border_url = _qr_action_url(data, row.environment, "generate-qr-code-v2")
     if border_url is not None:
         row.midtrans_border_qr_url = border_url
     standard_url = _qr_action_url(data, row.environment, "generate-qr-code")
     if standard_url is not None and urlsplit(standard_url).path.split("/")[3] == transaction_id:
         row.midtrans_standard_qr_url = standard_url
-    if row.installation_order_id is not None and status == "settlement":
+    if row.installation_order_id is not None and row.status == "settlement":
         order = session.scalar(
             select(InstallationOrder)
             .where(
@@ -240,7 +251,12 @@ def cancel(
     session: Session, user_id: UUID, settings: Settings, order_id: str
 ) -> Payment:
     row = _owned(session, user_id, order_id, settings)
-    return _update(session, row, _request(settings, "POST", f"/v2/{order_id}/cancel"))
+    return _update(
+        session,
+        row,
+        _request(settings, "POST", f"/v2/{order_id}/cancel"),
+        simulate_cancel=settings.midtrans_environment == "sandbox",
+    )
 
 
 def qr(

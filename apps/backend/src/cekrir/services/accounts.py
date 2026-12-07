@@ -1,5 +1,5 @@
 import logging
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from jwt import InvalidTokenError
 from sqlalchemy import select
@@ -150,11 +150,7 @@ def provision_location(session: Session, user: User):
         session.add(location)
         session.flush()
     esp = session.scalar(select(EspDevice).where(EspDevice.location_id == location.id))
-    if esp is None:
-        esp = EspDevice(device_id=str(uuid4()), location_id=location.id)
-        session.add(esp)
-        session.flush()
-    return location.id, esp.device_id
+    return location.id, esp.device_id if esp is not None else None
 
 
 def refresh_account(session: Session, settings: Settings, token: str) -> TokenRead:

@@ -40,10 +40,11 @@ def add_expected_package(
 
 
 def register_shipment(
-    session: Session, payload: ResiInput | DetectionInput, provider: TrackingProvider
+    session: Session, payload: ResiInput | DetectionInput, provider: TrackingProvider,
+    *, location_id: UUID | None = None,
 ) -> tuple[ShipmentRead, bool, NotificationRead | None]:
     repository = ShipmentRepository(session)
-    existing = repository.find_shipment(payload)
+    existing = repository.find_shipment(payload, location_id)
     if existing:
         existing_id = existing.id
         existing_read = ShipmentRead.model_validate(existing)
@@ -57,7 +58,7 @@ def register_shipment(
     session.rollback()
     if isinstance(payload, DetectionInput):
         snapshot = TrackingSnapshot(status="delivered", summary="Package detected at location")
-        return repository.register(payload, snapshot, "device")
+        return repository.register(payload, snapshot, "device", location_id)
     snapshot = provider.lookup(payload.resi_number, payload.courier)
     return repository.register(payload, snapshot, provider.name)
 

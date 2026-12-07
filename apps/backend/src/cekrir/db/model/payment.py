@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, String, text
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Integer, String, text
 from sqlalchemy.dialects.postgresql import TIMESTAMP
 from sqlalchemy.dialects.postgresql import UUID as PgUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -36,6 +36,10 @@ class Payment(Base):
     amount: Mapped[int] = mapped_column(Integer, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, server_default=text("'IDR'"))
     status: Mapped[str] = mapped_column(String(32), nullable=False, server_default=text("'draft'"))
+    midtrans_status: Mapped[str | None] = mapped_column(String(32))
+    simulated_settlement: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     order_id: Mapped[str | None] = mapped_column(String(50))
     transaction_id: Mapped[str | None] = mapped_column(String(100))
     midtrans_border_qr_url: Mapped[str | None] = mapped_column(String(512))

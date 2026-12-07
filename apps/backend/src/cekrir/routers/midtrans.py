@@ -29,6 +29,8 @@ class TransactionRead(BaseModel):
     transaction_id: str | None
     amount: int
     status: str
+    midtrans_status: str | None
+    simulated_settlement: bool
     environment: str
     installation_order_id: UUID | None
     created_at: datetime

@@ -8,8 +8,8 @@ docker compose --env-file .env up --build -d --force-recreate
 
 ## ESP32
 
-1. Configure the frontend's `VITE_API_BASE_URL` as `https://api.cekrir.bakuretsumagic.my.id/api/v1` before building the Android app, then log in as an admin. The response includes `location_id` and `esp_device_id`. The first login creates any missing default location or ESP identifier; later logins reuse them. The Android app restores the encrypted session across launches and refreshes access tokens as needed until sign-out or refresh-token expiration.
-2. In the frontend device screen, issue an ESP key. Alternatively, call `POST /api/v1/locations/{location_id}/esp/credentials` with the admin's bearer token. The response contains the device ID and its key. The key is shown only once. Issuing another key invalidates the previous one.
+1. Configure the frontend's `VITE_API_BASE_URL` as `https://api.cekrir.bakuretsumagic.my.id/api/v1` before building the Android app, then log in as an admin. The response includes `location_id` and `esp_device_id`. A default location is created if needed; the ESP ID is null until a device is explicitly assigned. The Android app restores the encrypted session across launches and refreshes access tokens as needed until sign-out or refresh-token expiration.
+2. Assign the device to the location using `PUT /api/v1/locations/{location_id}/esp/{device_id}`. To issue an ESP key, call `POST /api/v1/locations/{location_id}/esp/credentials` with the admin's bearer token. The response contains the device ID and its key. The key is shown only once. Issuing another key invalidates the previous one.
 3. Enter the 2.4 GHz Wi-Fi name and password, API URL, courier, and the PEM root certificate for the API's HTTPS certificate in the frontend generator. The Wi-Fi details and key are used locally to generate `config.h`; keep that file private. Put it at `apps/esp32/include/config.h` on the computer building the firmware.
 4. From `apps/esp32`, build and upload using PlatformIO. Replace `COM10` with the board's port:
 

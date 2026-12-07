@@ -86,6 +86,7 @@ async def ingest_device_frame(
             provider,
             publisher,
             settings,
+            location_id=location_id,
         )
         for detection in result.detections:
             if detection.shipment_id is not None:
