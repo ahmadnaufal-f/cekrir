@@ -8,3 +8,6 @@ http:
   headers:
     - name: Authorization
       value: "Bearer {{accessToken}}"
+docs:
+  content: Set orderId to the order to check. This asks Midtrans for the latest status and updates the local record. Use this after the customer pays or completes sandbox simulation; there is no backend finish endpoint.
+  type: text/markdown

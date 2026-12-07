@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from cekrir.config import Settings
-from cekrir.db.model import EspDevice, MidtransTransaction
+from cekrir.db.model import EspDevice, Payment
 from cekrir.db.session import get_session
 from cekrir.dependencies import get_detection_settings, get_provider, get_publisher, get_user_id
 from cekrir.main import create_app
@@ -81,10 +81,20 @@ def test_midtrans_request_uses_server_key_and_sandbox_no_redirects():
     assert kwargs["follow_redirects"] is False
 
 
+def test_midtrans_rejection_identifies_invalid_credentials_without_leaking_key():
+    settings = Settings(_env_file=None, midtrans_server_key="private-test-key")
+    with (
+        patch("cekrir.services.midtrans.httpx.request", return_value=httpx.Response(401)),
+        pytest.raises(midtrans.MidtransError, match="authentication failed.*401") as exc,
+    ):
+        midtrans._request(settings, "POST", "/v2/charge", payload={})
+    assert "private-test-key" not in str(exc.value)
+
+
 def test_midtrans_ownership_and_qr_url_are_restricted():
     settings = Settings(_env_file=None, midtrans_server_key="sandbox-key")
     user_id, other_id, transaction_id = uuid4(), uuid4(), uuid4()
-    row = MidtransTransaction(
+    row = Payment(
         order_id="ORDER1",
         user_id=user_id,
         amount=10000,
@@ -93,7 +103,7 @@ def test_midtrans_ownership_and_qr_url_are_restricted():
         status="pending",
     )
     session = Mock()
-    session.get.return_value = row
+    session.scalar.return_value = row
     with pytest.raises(midtrans.MidtransNotFound):
         midtrans.qr(session, other_id, settings, "ORDER1")
     png = b"\x89PNG\r\n\x1a\nexample"
@@ -107,12 +117,11 @@ def test_midtrans_ownership_and_qr_url_are_restricted():
 def test_midtrans_creation_reserves_order_and_does_not_retry_charge():
     settings = Settings(_env_file=None, midtrans_server_key="sandbox-key")
     user_id, transaction_id = uuid4(), uuid4()
-    row = MidtransTransaction(
+    row = Payment(
         order_id="ORDER1", user_id=user_id, amount=10000, environment="sandbox", status="creating"
     )
     session = Mock()
-    session.scalar.return_value = "ORDER1"
-    session.get.return_value = row
+    session.scalar.side_effect = ["ORDER1", row]
     body = {
         "order_id": "ORDER1",
         "transaction_id": str(transaction_id),
@@ -124,6 +133,7 @@ def test_midtrans_creation_reserves_order_and_does_not_retry_charge():
     ) as send:
         assert midtrans.create(session, user_id, settings, "ORDER1", 10000).status == "pending"
         assert send.call_count == 1
+    session.scalar.side_effect = None
     session.scalar.return_value = None
     with (
         patch("cekrir.services.midtrans._request") as send,
@@ -136,11 +146,11 @@ def test_midtrans_creation_reserves_order_and_does_not_retry_charge():
 def test_midtrans_status_and_cancel_refresh_only_owned_order():
     settings = Settings(_env_file=None, midtrans_server_key="sandbox-key")
     owner = uuid4()
-    row = MidtransTransaction(
+    row = Payment(
         order_id="ORDER1", user_id=owner, amount=10000, environment="sandbox", status="creating"
     )
     session = Mock()
-    session.get.return_value = row
+    session.scalar.return_value = row
     data = {
         "order_id": "ORDER1",
         "transaction_id": str(uuid4()),
@@ -159,6 +169,64 @@ def test_midtrans_status_and_cancel_refresh_only_owned_order():
         with pytest.raises(midtrans.MidtransNotFound):
             midtrans.cancel(session, uuid4(), settings, "ORDER1")
         assert send.call_count == 2
+
+
+def test_midtrans_installation_payment_validates_owner_and_amount():
+    settings = Settings(_env_file=None, midtrans_server_key="sandbox-key")
+    user_id, installation_id = uuid4(), uuid4()
+    session = Mock()
+    session.execute.return_value.one_or_none.return_value = None
+    with pytest.raises(midtrans.MidtransNotFound):
+        midtrans.create(session, user_id, settings, "ORDER1", 10000, installation_id)
+
+    order = Mock(status="pending")
+    session.execute.return_value.one_or_none.return_value = (order, 20000, "IDR")
+    with pytest.raises(midtrans.MidtransConflict, match="amount"):
+        midtrans.create(session, user_id, settings, "ORDER1", 10000, installation_id)
+
+    session.execute.return_value.one_or_none.return_value = (order, 10000, "IDR")
+    session.scalar.return_value = uuid4()
+    with pytest.raises(midtrans.MidtransConflict, match="active payment"):
+        midtrans.create(session, user_id, settings, "ORDER1", 10000, installation_id)
+
+
+def test_midtrans_charge_links_valid_installation_order():
+    settings = Settings(_env_file=None, midtrans_server_key="sandbox-key")
+    user_id, installation_id = uuid4(), uuid4()
+    session = Mock()
+    session.execute.return_value.one_or_none.return_value = (Mock(status="pending"), 10000, "IDR")
+    row = Payment(
+        order_id="ORDER1", user_id=user_id, amount=10000, environment="sandbox",
+        status="creating", installation_order_id=installation_id,
+    )
+    session.scalar.side_effect = [None, "ORDER1", row]
+    response = httpx.Response(201, json={
+        "order_id": "ORDER1", "transaction_id": str(uuid4()),
+        "transaction_status": "pending", "gross_amount": "10000.00",
+    })
+    with patch("cekrir.services.midtrans._request", return_value=response) as request:
+        result = midtrans.create(session, user_id, settings, "ORDER1", 10000, installation_id)
+    assert result.installation_order_id == installation_id
+    assert result.status == "pending"
+    assert request.call_args.kwargs["payload"]["transaction_details"]["gross_amount"] == 10000
+
+
+def test_midtrans_settlement_marks_linked_pending_installation_paid():
+    user_id, installation_id = uuid4(), uuid4()
+    row = Payment(
+        order_id="ORDER1", user_id=user_id, amount=10000, environment="sandbox",
+        status="pending", installation_order_id=installation_id,
+    )
+    order = Mock(status="pending")
+    session = Mock()
+    session.scalar.return_value = order
+    response = httpx.Response(200, json={
+        "order_id": "ORDER1", "transaction_id": str(uuid4()),
+        "transaction_status": "settlement", "gross_amount": "10000.00",
+    })
+    assert midtrans._update(session, row, response).status == "settlement"
+    assert order.status == "paid"
+    session.commit.assert_called_once()
 
 
 def test_esp_frame_route_passes_registered_id_and_jpeg_to_ingestion():

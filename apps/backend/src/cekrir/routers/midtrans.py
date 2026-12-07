@@ -19,15 +19,18 @@ class TransactionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     order_id: str = Field(min_length=1, max_length=50, pattern=r"^[A-Za-z0-9_-]+$")
     gross_amount: int = Field(strict=True, gt=0, le=10_000_000)
+    installation_order_id: UUID | None = None
 
 
 class TransactionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    id: UUID
     order_id: str
     transaction_id: str | None
     amount: int
     status: str
     environment: str
+    installation_order_id: UUID | None
     created_at: datetime
 
 
@@ -61,6 +64,7 @@ def create_transaction(
         request.app.state.settings,
         payload.order_id,
         payload.gross_amount,
+        payload.installation_order_id,
     )
 
 

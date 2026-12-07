@@ -1,0 +1,23 @@
+info:
+  name: Create installation QRIS
+  type: http
+  seq: 6
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/midtrans/transactions"
+  headers:
+    - name: Authorization
+      value: "Bearer {{accessToken}}"
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "order_id": "{{orderId}}",
+        "gross_amount": 10000,
+        "installation_order_id": "{{installationOrderId}}"
+      }
+docs:
+  content: Set installationOrderId to an existing pending order owned by the logged-in user, use a new orderId, and set gross_amount to the order's quote amount. After payment, use Get transaction status to refresh the order. Installation quote and order creation are currently disabled.
+  type: text/markdown

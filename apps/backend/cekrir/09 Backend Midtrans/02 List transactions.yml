@@ -1,5 +1,5 @@
 info:
-  name: List transactions
+  name: List transactions and show active
   type: http
   seq: 2
 http:
@@ -8,3 +8,22 @@ http:
   headers:
     - name: Authorization
       value: "Bearer {{accessToken}}"
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200 && Array.isArray(res.body)) {
+          const pending = res.body.filter((transaction) => transaction.status === "pending");
+          const creating = res.body.filter((transaction) => transaction.status === "creating");
+          console.log("Active pending transactions (stored status):", pending);
+          console.log("Creating / outcome uncertain (check status):", creating);
+        }
+    - type: tests
+      code: |-
+        test("Transactions were listed", function () {
+          expect(res.status).to.equal(200);
+          expect(res.body).to.be.an("array");
+        });
+docs:
+  content: The response contains up to 100 transactions across all statuses. Open the Bruno Console for pending transactions and uncertain creating transactions. Statuses are stored values, not refreshed automatically; use Get transaction status to refresh each order.
+  type: text/markdown
