@@ -345,6 +345,7 @@ onUnmounted(() => {
         :model-value="category"
         :tabs="tabs"
         :label="copy.tabLabel"
+        segmented
         @update:model-value="chooseCategory"
       />
       <p v-if="!services" class="banner">
@@ -646,26 +647,6 @@ onUnmounted(() => {
 }
 .devices-screen :deep(.tab-selector) {
   margin-bottom: 22px;
-}
-.devices-screen :deep(.tab-selector__list) {
-  gap: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid #dedfd2;
-  border-radius: 16px;
-  background: #fffdf7;
-}
-.devices-screen :deep(.tab-selector__tab) {
-  flex: 1 1 50%;
-  min-height: 46px;
-  border: 0;
-  border-radius: 14px;
-  color: #075b43;
-  font-weight: 700;
-}
-.devices-screen :deep(.tab-selector__tab--selected) {
-  background: #08794f;
-  color: white;
 }
 .device-panel {
   min-width: 0;
