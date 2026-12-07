@@ -76,6 +76,8 @@ services:
       - TUYA_LOCATION_DEVICES
       - CEKRIR_CCTV_ENCRYPTION_KEY
       - CEKRIR_FIREBASE_CREDENTIALS_FILE=/cekrir-app-firebase-adminsdk-fbsvc-5b49c57c93.json
+      - CEKRIR_MIDTRANS_SERVER_KEY=${CEKRIR_MIDTRANS_SERVER_KEY:?Set CEKRIR_MIDTRANS_SERVER_KEY}
+      - CEKRIR_MIDTRANS_ENVIRONMENT=${CEKRIR_MIDTRANS_ENVIRONMENT:-sandbox}
     volumes:
       - type: bind
         source: ../../cekrir-app-firebase-adminsdk-fbsvc-5b49c57c93.json
