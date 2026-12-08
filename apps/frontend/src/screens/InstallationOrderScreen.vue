@@ -277,12 +277,8 @@ onUnmounted(() => {
               <dt>Nomor pesanan</dt>
               <dd>{{ order.id }}</dd>
             </dl>
-            <p class="installation-order__order-copy">
-              {{
-                sandboxPayment
-                  ? 'Simulasi selesai. Tidak ada uang yang ditagihkan.'
-                  : paidOrderMessage
-              }}
+            <p v-if="!sandboxPayment" class="installation-order__order-copy">
+              {{ paidOrderMessage }}
             </p>
             <button
               class="installation-order__button"
@@ -293,11 +289,13 @@ onUnmounted(() => {
             </button>
           </template>
           <template v-else>
-            <p v-if="sandboxPayment" class="installation-order__order-copy">
-              Mode uji Midtrans.
-            </p>
             <p
-              v-else-if="midtransPayment && paymentQrUrl && !checkingPayment"
+              v-if="
+                midtransPayment &&
+                !sandboxPayment &&
+                paymentQrUrl &&
+                !checkingPayment
+              "
               class="installation-order__order-copy"
             >
               Pindai kode dengan aplikasi bank atau dompet digital yang
