@@ -33,6 +33,8 @@ const {
   operation,
   error,
   restoreFailed,
+  qrisImage,
+  retryQrisImage,
   checkAddress,
   createOrder,
   refreshOrder,
@@ -50,6 +52,9 @@ const checkingPayment = computed(
 )
 const showPaymentAnimation = computed(
   () => checkingPayment.value || order.value?.status === 'paid',
+)
+const sandboxPayment = computed(
+  () => order.value?.qris?.environment === 'sandbox',
 )
 const rupiah = new Intl.NumberFormat('id-ID', {
   style: 'currency',
@@ -77,7 +82,7 @@ async function submitAddress() {
 const orderStatusLabel = computed(() => {
   switch (order.value?.status) {
     case 'paid':
-      return 'Pembayaran berhasil'
+      return sandboxPayment.value ? 'Simulasi berhasil' : 'Pembayaran berhasil'
     case 'failed':
       return 'Pembayaran gagal'
     case 'expired':
@@ -293,7 +298,7 @@ onUnmounted(() => {
             </div>
             <h2 id="order-summary-title" ref="stepHeading" tabindex="-1">
               {{
-                order.status !== 'paid'
+                order.status !== 'paid' || sandboxPayment
                   ? 'Pesanan pemasangan Anda'
                   : mode === 'mock'
                     ? 'Pembayaran berhasil'
@@ -314,7 +319,11 @@ onUnmounted(() => {
             </dl>
             <template v-if="order.status === 'paid'">
               <p class="installation-order__order-copy">
-                {{ paidOrderMessage }}
+                {{
+                  sandboxPayment
+                    ? 'Simulasi selesai. Tidak ada uang yang ditagihkan.'
+                    : paidOrderMessage
+                }}
               </p>
               <button
                 v-if="mode === 'mock'"
@@ -326,6 +335,58 @@ onUnmounted(() => {
               </button>
             </template>
             <template v-else-if="order.status === 'pending'">
+              <div
+                v-if="mode === 'live' && order.qris"
+                class="installation-order__qris"
+              >
+                <h3 class="installation-order__qris-title">
+                  Bayar dengan QRIS
+                </h3>
+                <p
+                  v-if="order.qris.environment === 'sandbox'"
+                  class="installation-order__order-copy"
+                >
+                  Mode uji. Gunakan simulator pembayaran Midtrans.
+                </p>
+                <p
+                  v-if="order.qris.status === 'creating'"
+                  class="installation-order__order-copy"
+                  role="status"
+                >
+                  Kode QRIS sedang disiapkan. Periksa status pembayaran untuk
+                  melanjutkan.
+                </p>
+                <template v-else-if="qrisImage?.status === 'ready'">
+                  <p
+                    v-if="order.qris.environment === 'production'"
+                    class="installation-order__order-copy"
+                  >
+                    Pindai kode dengan aplikasi bank atau dompet digital yang
+                    mendukung QRIS.
+                  </p>
+                  <img
+                    class="installation-order__qris-code"
+                    :src="qrisImage.url"
+                    alt="Kode QRIS untuk pesanan pemasangan Anda"
+                  />
+                </template>
+                <template v-else-if="qrisImage?.status === 'failed'">
+                  <p class="installation-order__error" role="alert">
+                    Kode QRIS belum dapat dimuat.
+                  </p>
+                  <button
+                    class="installation-order__text-button"
+                    type="button"
+                    :disabled="busy"
+                    @click="retryQrisImage"
+                  >
+                    Muat ulang kode QRIS
+                  </button>
+                </template>
+                <p v-else class="installation-order__order-copy" role="status">
+                  Memuat kode QRIS…
+                </p>
+              </div>
               <p
                 v-if="order.checkout_url"
                 class="installation-order__order-copy"
@@ -333,7 +394,7 @@ onUnmounted(() => {
                 Buka halaman penyedia pembayaran untuk mengonfirmasi pesanan.
               </p>
               <p
-                v-else-if="mode === 'live'"
+                v-else-if="mode === 'live' && !order.qris"
                 class="installation-order__order-copy"
               >
                 Halaman pembayaran belum tersedia. Periksa kembali status
@@ -988,6 +1049,30 @@ onUnmounted(() => {
   margin: 3px 0 0;
   color: var(--order-ink);
   overflow-wrap: anywhere;
+}
+
+.installation-order__qris {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.installation-order__qris-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.installation-order__qris .installation-order__order-copy {
+  margin: 0;
+}
+
+.installation-order__qris-code {
+  display: block;
+  width: min(100%, 280px);
+  height: auto;
+  margin-inline: auto;
+  background: white;
 }
 
 .installation-order__status {

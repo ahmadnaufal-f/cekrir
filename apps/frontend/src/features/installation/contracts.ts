@@ -18,12 +18,19 @@ export interface InstallationQuote {
   expires_at: string
 }
 
+export interface InstallationQris {
+  order_id: string
+  environment: 'sandbox' | 'production'
+  status: 'creating' | 'pending' | 'settlement'
+}
+
 export interface InstallationOrder {
   id: string
   amount: number
   currency: 'IDR'
   status: 'pending' | 'paid' | 'failed' | 'expired'
   checkout_url: string | null
+  qris?: InstallationQris | null
 }
 
 export interface InstallationService {
@@ -41,6 +48,10 @@ export interface InstallationService {
   demoPayment?: {
     qrUrl: string
     confirm(id: string, signal: AbortSignal): Promise<InstallationOrder>
+  }
+  qris?: {
+    image(orderId: string, signal: AbortSignal): Promise<Blob>
+    refreshStatus(orderId: string, signal: AbortSignal): Promise<void>
   }
 }
 
@@ -117,9 +128,28 @@ function secureCheckoutUrl(value: unknown): string | null {
   }
 }
 
+function parseQris(value: unknown): InstallationQris | null {
+  const qris = value as Partial<InstallationQris> | null
+  if (
+    !qris ||
+    typeof qris.order_id !== 'string' ||
+    !/^[a-zA-Z0-9_-]{1,50}$/.test(qris.order_id) ||
+    (qris.environment !== 'sandbox' && qris.environment !== 'production') ||
+    (qris.status !== 'creating' &&
+      qris.status !== 'pending' &&
+      qris.status !== 'settlement')
+  )
+    return null
+  return {
+    order_id: qris.order_id,
+    environment: qris.environment,
+    status: qris.status,
+  }
+}
+
 export function parseInstallationOrder(value: unknown): InstallationOrder {
   const price = parsePrice(value)
-  const { status, checkout_url } = value as Partial<InstallationOrder>
+  const { status, checkout_url, qris } = value as Partial<InstallationOrder>
   if (
     status !== 'pending' &&
     status !== 'paid' &&
@@ -139,5 +169,15 @@ export function parseInstallationOrder(value: unknown): InstallationOrder {
         'Halaman pembayaran belum tersedia. Coba lagi.',
       )
   }
-  return { ...price, status, checkout_url: checkoutUrl }
+  const payment = parseQris(qris)
+  return {
+    ...price,
+    status,
+    checkout_url: checkoutUrl,
+    qris:
+      (status === 'pending' && payment?.status !== 'settlement') ||
+      (status === 'paid' && payment?.status === 'settlement')
+        ? payment
+        : null,
+  }
 }
