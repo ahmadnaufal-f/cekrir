@@ -8,4 +8,11 @@ http:
   url: "{{baseUrl}}/api/v1/locations/{{locationId}}/esp/{{espDeviceId}}"
   headers:
     - name: Authorization
-      value: "Bearer {{accessToken}}"
+      value: Bearer {{accessToken}}
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
