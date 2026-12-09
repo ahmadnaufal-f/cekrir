@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from cekrir.db.session import get_session
@@ -75,11 +75,14 @@ def create_order(
 )
 def get_current_order(
     location_id: UUID,
+    request: Request,
     admin_id: UUID = Depends(get_user_id),
     session: Session = Depends(get_session),
 ):
     try:
-        return installation.current_order(session, admin_id, location_id)
+        return installation.current_order(
+            session, admin_id, location_id, request.app.state.settings
+        )
     except (installation.InstallationForbidden, installation.InstallationNotFound) as exc:
         raise _error(exc) from exc
 
@@ -92,10 +95,13 @@ def get_current_order(
 def get_order(
     location_id: UUID,
     order_id: UUID,
+    request: Request,
     admin_id: UUID = Depends(get_user_id),
     session: Session = Depends(get_session),
 ):
     try:
-        return installation.get_order(session, admin_id, location_id, order_id)
+        return installation.get_order(
+            session, admin_id, location_id, order_id, request.app.state.settings
+        )
     except (installation.InstallationForbidden, installation.InstallationNotFound) as exc:
         raise _error(exc) from exc

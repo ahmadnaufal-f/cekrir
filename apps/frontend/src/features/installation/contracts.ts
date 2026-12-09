@@ -18,12 +18,19 @@ export interface InstallationQuote {
   expires_at: string
 }
 
+export interface InstallationQris {
+  order_id: string
+  environment: 'sandbox' | 'production'
+  status: 'creating' | 'pending' | 'settlement'
+}
+
 export interface InstallationOrder {
   id: string
   amount: number
   currency: 'IDR'
   status: 'pending' | 'paid' | 'failed' | 'expired'
   checkout_url: string | null
+  qris?: InstallationQris | null
 }
 
 export interface InstallationService {
@@ -38,7 +45,14 @@ export interface InstallationService {
     signal: AbortSignal,
   ): Promise<InstallationOrder>
   getOrder(id: string, signal: AbortSignal): Promise<InstallationOrder>
-  simulatePayment?(id: string): Promise<InstallationOrder>
+  demoPayment?: {
+    qrUrl: string
+    confirm(id: string, signal: AbortSignal): Promise<InstallationOrder>
+  }
+  qris?: {
+    image(orderId: string, signal: AbortSignal): Promise<Blob>
+    refreshStatus(orderId: string, signal: AbortSignal): Promise<void>
+  }
 }
 
 export function validateInstallationAddress(input: InstallationAddress) {
@@ -54,7 +68,8 @@ export function validateInstallationAddress(input: InstallationAddress) {
   if (!address.recipient_name || address.recipient_name.length > 100)
     errors.recipient_name = 'Isi nama penerima, maksimal 100 karakter.'
   if (
-    !/^\+?[0-9 ()-]{8,30}$/.test(address.phone) ||
+    address.phone.length > 40 ||
+    !/^\+?[0-9 ()-]+$/.test(address.phone) ||
     !/^\+?\d{8,15}$/.test(address.phone.replace(/[ ()-]/g, ''))
   )
     errors.phone = 'Masukkan nomor telepon yang berisi 8–15 angka.'
@@ -113,9 +128,28 @@ function secureCheckoutUrl(value: unknown): string | null {
   }
 }
 
+function parseQris(value: unknown): InstallationQris | null {
+  const qris = value as Partial<InstallationQris> | null
+  if (
+    !qris ||
+    typeof qris.order_id !== 'string' ||
+    !/^[a-zA-Z0-9_-]{1,50}$/.test(qris.order_id) ||
+    (qris.environment !== 'sandbox' && qris.environment !== 'production') ||
+    (qris.status !== 'creating' &&
+      qris.status !== 'pending' &&
+      qris.status !== 'settlement')
+  )
+    return null
+  return {
+    order_id: qris.order_id,
+    environment: qris.environment,
+    status: qris.status,
+  }
+}
+
 export function parseInstallationOrder(value: unknown): InstallationOrder {
   const price = parsePrice(value)
-  const { status, checkout_url } = value as Partial<InstallationOrder>
+  const { status, checkout_url, qris } = value as Partial<InstallationOrder>
   if (
     status !== 'pending' &&
     status !== 'paid' &&
@@ -126,12 +160,24 @@ export function parseInstallationOrder(value: unknown): InstallationOrder {
       'invalid_installation_response',
       'Status pembayaran belum dapat ditampilkan. Coba lagi.',
     )
-  const checkoutUrl =
-    status === 'pending' ? secureCheckoutUrl(checkout_url) : null
-  if (status === 'pending' && !checkoutUrl)
-    throw new ServiceError(
-      'invalid_installation_response',
-      'Halaman pembayaran belum tersedia. Coba lagi.',
-    )
-  return { ...price, status, checkout_url: checkoutUrl }
+  let checkoutUrl = null
+  if (status === 'pending' && checkout_url != null) {
+    checkoutUrl = secureCheckoutUrl(checkout_url)
+    if (!checkoutUrl)
+      throw new ServiceError(
+        'invalid_installation_response',
+        'Halaman pembayaran belum tersedia. Coba lagi.',
+      )
+  }
+  const payment = parseQris(qris)
+  return {
+    ...price,
+    status,
+    checkout_url: checkoutUrl,
+    qris:
+      (status === 'pending' && payment?.status !== 'settlement') ||
+      (status === 'paid' && payment?.status === 'settlement')
+        ? payment
+        : null,
+  }
 }

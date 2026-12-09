@@ -25,6 +25,8 @@ const paths = {
   copy: 'M9 9h12v12H9V9Zm-4 6H3V3h12v2',
   check: 'm5 12 4 4L19 6',
   warning: 'M12 3 2 21h20L12 3Zm0 6v5m0 3v.01',
+  warningRounded:
+    'M10.5 4.75a1.72 1.72 0 0 1 3 0l7.2 12.64a1.72 1.72 0 0 1-1.5 2.61H4.8a1.72 1.72 0 0 1-1.5-2.61L10.5 4.75ZM12 9v4m0 3.5h.01',
   next: 'm9 5 7 7-7 7',
   loading: 'M12 3a9 9 0 1 0 9 9',
   stop: 'M7 3h10l4 4v10l-4 4H7l-4-4V7l4-4Zm2 9h6',

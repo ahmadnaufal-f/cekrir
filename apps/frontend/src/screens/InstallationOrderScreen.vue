@@ -1,10 +1,22 @@
 <script setup lang="ts">
-import { Capacitor } from '@capacitor/core'
-import { computed, nextTick, useTemplateRef, watch } from 'vue'
+import { App } from '@capacitor/app'
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import { useInstallationOrder } from '../composables/useInstallationOrder'
 import type { InstallationService } from '../features/installation/contracts'
 import installationIllustration from '../assets/dashboard/riri-installation.webp'
 import AppIcon from '../components/AppIcon.vue'
+import PaymentConfirmationAnimation from '../components/PaymentConfirmationAnimation.vue'
+
+const paidOrderMessage =
+  'Pembayaran telah diterima. Tim kami akan menghubungi Anda untuk mengatur waktu pemasangan.'
 
 const props = defineProps<{
   service?: InstallationService
@@ -21,6 +33,8 @@ const {
   operation,
   error,
   restoreFailed,
+  qrisImage,
+  retryQrisImage,
   checkAddress,
   createOrder,
   refreshOrder,
@@ -30,6 +44,31 @@ const {
 } = useInstallationOrder(props.service, props.mode)
 
 const busy = computed(() => operation.value !== null)
+const demoPayment = computed(() =>
+  props.mode === 'mock' ? props.service?.demoPayment : undefined,
+)
+const midtransPayment = computed(() =>
+  props.mode === 'live' ? order.value?.qris : undefined,
+)
+const showPaymentCard = computed(
+  () =>
+    (demoPayment.value || midtransPayment.value) &&
+    (order.value?.status === 'pending' || order.value?.status === 'paid'),
+)
+const paymentQrUrl = computed(
+  () =>
+    demoPayment.value?.qrUrl ??
+    (qrisImage.value?.status === 'ready' ? qrisImage.value.url : undefined),
+)
+const sandboxPayment = computed(
+  () => midtransPayment.value?.environment === 'sandbox',
+)
+const checkingPayment = computed(
+  () => operation.value === 'status' && order.value?.status === 'pending',
+)
+const showPaymentAnimation = computed(
+  () => checkingPayment.value || order.value?.status === 'paid',
+)
 const rupiah = new Intl.NumberFormat('id-ID', {
   style: 'currency',
   currency: 'IDR',
@@ -40,7 +79,8 @@ const form = useTemplateRef<HTMLFormElement>('addressForm')
 const stepHeading = useTemplateRef<HTMLElement>('stepHeading')
 
 watch(
-  () => order.value?.id ?? quote.value?.id ?? null,
+  () =>
+    order.value ? `${order.value.id}:${order.value.status}` : quote.value?.id,
   () => {
     stepHeading.value?.focus()
   },
@@ -55,7 +95,7 @@ async function submitAddress() {
 const orderStatusLabel = computed(() => {
   switch (order.value?.status) {
     case 'paid':
-      return props.mode === 'mock' ? 'Simulasi berhasil' : 'Pembayaran berhasil'
+      return 'Pembayaran berhasil'
     case 'failed':
       return 'Pembayaran gagal'
     case 'expired':
@@ -78,6 +118,33 @@ const quoteExpiry = computed(() => {
 function fieldError(name: keyof typeof address) {
   return fieldErrors.value[name]
 }
+
+function refreshPendingOrder() {
+  if (props.mode === 'live' && order.value?.status === 'pending')
+    void refreshOrder()
+}
+
+function refreshVisibleOrder() {
+  if (!document.hidden) refreshPendingOrder()
+}
+
+let resumeListener: Promise<PluginListenerHandle | undefined> | undefined
+onMounted(() => {
+  if (props.mode !== 'live' || !props.service) return
+  if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('App')) {
+    resumeListener = App.addListener('resume', refreshPendingOrder).catch(
+      () => undefined,
+    )
+    return
+  }
+  document.addEventListener('visibilitychange', refreshVisibleOrder)
+  window.addEventListener('focus', refreshVisibleOrder)
+})
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', refreshVisibleOrder)
+  window.removeEventListener('focus', refreshVisibleOrder)
+  void resumeListener?.then((listener) => listener?.remove()).catch(() => {})
+})
 </script>
 
 <template>
@@ -96,18 +163,22 @@ function fieldError(name: keyof typeof address) {
       </button>
       <h1 id="installation-order-title">Pesan jasa pemasangan</h1>
     </header>
-    <div class="installation-order__layout">
+    <div
+      class="installation-order__layout"
+      :class="{
+        'installation-order__layout--payment': showPaymentCard,
+      }"
+    >
       <aside class="installation-order__aside">
-        <img
-          :src="installationIllustration"
-          alt="Riri teknisi siap membantu pemasangan di rumah"
-        />
+        <div class="installation-order__illustration">
+          <img
+            :src="installationIllustration"
+            alt="Riri teknisi siap membantu pemasangan di rumah"
+          />
+        </div>
       </aside>
 
       <section class="installation-order__main">
-        <p v-if="mode === 'mock'" class="supporting">
-          Mode demo · Pembayaran disimulasikan.
-        </p>
         <div
           v-if="!props.service"
           class="installation-order__notice"
@@ -124,7 +195,6 @@ function fieldError(name: keyof typeof address) {
           class="installation-order__notice"
           aria-live="polite"
         >
-          <div class="installation-order__loading" aria-hidden="true"></div>
           <h2>Memeriksa pesanan Anda</h2>
           <p>Kami memastikan tidak ada pembayaran yang perlu dilanjutkan.</p>
         </section>
@@ -146,6 +216,124 @@ function fieldError(name: keyof typeof address) {
           </button>
         </section>
 
+        <section
+          v-else-if="order && showPaymentCard"
+          class="installation-order__order installation-order__payment"
+          aria-labelledby="installation-payment-title"
+        >
+          <h2
+            id="installation-payment-title"
+            ref="stepHeading"
+            tabindex="-1"
+            aria-live="polite"
+          >
+            {{
+              order.status === 'paid'
+                ? sandboxPayment
+                  ? 'Simulasi berhasil'
+                  : 'Pembayaran berhasil'
+                : 'Bayar dengan QRIS'
+            }}
+          </h2>
+          <p class="installation-order__payment-amount">
+            {{ rupiah.format(order.amount) }}
+          </p>
+          <div
+            class="installation-order__payment-code"
+            :class="{
+              'installation-order__payment-code--animation':
+                showPaymentAnimation,
+            }"
+          >
+            <PaymentConfirmationAnimation
+              v-if="showPaymentAnimation"
+              :confirmed="order.status === 'paid'"
+            />
+            <img
+              v-else-if="paymentQrUrl"
+              :src="paymentQrUrl"
+              alt="Kode pembayaran QRIS Cekrir"
+            />
+            <p v-else-if="qrisImage?.status === 'failed'" role="alert">
+              Kode QRIS belum dapat dimuat.
+            </p>
+            <p v-else role="status">
+              {{
+                midtransPayment?.status === 'creating'
+                  ? 'Kode QRIS sedang disiapkan.'
+                  : 'Memuat kode QRIS…'
+              }}
+            </p>
+          </div>
+          <p
+            v-if="checkingPayment"
+            class="installation-order__order-copy"
+            role="status"
+          >
+            Memeriksa pembayaran…
+          </p>
+          <template v-if="order.status === 'paid'">
+            <dl class="installation-order__payment-reference">
+              <dt>Nomor pesanan</dt>
+              <dd>{{ order.id }}</dd>
+            </dl>
+            <p v-if="!sandboxPayment" class="installation-order__order-copy">
+              {{ paidOrderMessage }}
+            </p>
+            <button
+              class="installation-order__button"
+              type="button"
+              @click="emit('back')"
+            >
+              Kembali ke perangkat
+            </button>
+          </template>
+          <template v-else>
+            <p
+              v-if="
+                midtransPayment &&
+                !sandboxPayment &&
+                paymentQrUrl &&
+                !checkingPayment
+              "
+              class="installation-order__order-copy"
+            >
+              Pindai kode dengan aplikasi bank atau dompet digital yang
+              mendukung QRIS.
+            </p>
+            <button
+              v-if="!checkingPayment && qrisImage?.status === 'failed'"
+              class="installation-order__text-button"
+              type="button"
+              :disabled="busy"
+              @click="retryQrisImage"
+            >
+              Muat ulang kode QRIS
+            </button>
+            <button
+              class="installation-order__button"
+              type="button"
+              :disabled="busy"
+              @click="demoPayment ? simulatePayment() : refreshOrder()"
+            >
+              Saya sudah bayar
+            </button>
+            <a
+              v-if="order.checkout_url"
+              class="installation-order__button installation-order__button--link"
+              :href="order.checkout_url"
+              :target="checkoutTarget"
+              rel="noopener noreferrer"
+            >
+              Lanjutkan ke pembayaran
+              <AppIcon name="external" />
+            </a>
+          </template>
+          <p v-if="error" class="installation-order__error" role="alert">
+            {{ error }}
+          </p>
+        </section>
+
         <template v-else-if="order">
           <section
             class="installation-order__order"
@@ -165,9 +353,11 @@ function fieldError(name: keyof typeof address) {
             </div>
             <h2 id="order-summary-title" ref="stepHeading" tabindex="-1">
               {{
-                order.status === 'paid' && mode === 'live'
-                  ? 'Terima kasih atas pesanan Anda'
-                  : 'Pesanan pemasangan Anda'
+                order.status !== 'paid'
+                  ? 'Pesanan pemasangan Anda'
+                  : mode === 'mock'
+                    ? 'Pembayaran berhasil'
+                    : 'Terima kasih atas pesanan Anda'
               }}
             </h2>
             <dl class="installation-order__details">
@@ -182,22 +372,32 @@ function fieldError(name: keyof typeof address) {
                 </dd>
               </div>
             </dl>
-            <p
-              v-if="order.status === 'paid'"
-              class="installation-order__order-copy"
-            >
-              {{
-                mode === 'mock'
-                  ? 'Simulasi selesai. Tidak ada uang yang ditagihkan.'
-                  : 'Pembayaran telah diterima. Tim kami akan menghubungi Anda untuk mengatur waktu pemasangan.'
-              }}
-            </p>
+            <template v-if="order.status === 'paid'">
+              <p class="installation-order__order-copy">
+                {{ paidOrderMessage }}
+              </p>
+              <button
+                v-if="mode === 'mock'"
+                class="installation-order__button"
+                type="button"
+                @click="emit('back')"
+              >
+                Kembali ke perangkat
+              </button>
+            </template>
             <template v-else-if="order.status === 'pending'">
               <p
                 v-if="order.checkout_url"
                 class="installation-order__order-copy"
               >
                 Buka halaman penyedia pembayaran untuk mengonfirmasi pesanan.
+              </p>
+              <p
+                v-else-if="mode === 'live'"
+                class="installation-order__order-copy"
+              >
+                Halaman pembayaran belum tersedia. Periksa kembali status
+                pembayaran.
               </p>
               <a
                 v-if="order.checkout_url"
@@ -209,15 +409,6 @@ function fieldError(name: keyof typeof address) {
                 Lanjutkan ke pembayaran
                 <AppIcon name="external" />
               </a>
-              <button
-                v-if="mode === 'mock' && !order.checkout_url"
-                class="installation-order__button"
-                type="button"
-                :disabled="busy"
-                @click="simulatePayment"
-              >
-                {{ busy ? 'Memproses…' : 'Simulasikan pembayaran' }}
-              </button>
               <button
                 class="installation-order__button installation-order__button--secondary"
                 type="button"
@@ -295,7 +486,7 @@ function fieldError(name: keyof typeof address) {
                   type="tel"
                   inputmode="tel"
                   autocomplete="tel"
-                  maxlength="31"
+                  maxlength="40"
                   required
                   :aria-invalid="!!fieldError('phone')"
                   :aria-describedby="
@@ -569,11 +760,6 @@ function fieldError(name: keyof typeof address) {
   line-height: 1.65;
 }
 
-.installation-order__intro .installation-order__demo {
-  margin-top: 7px;
-  font-size: 0.8125rem;
-}
-
 .installation-order__form,
 .installation-order__quote,
 .installation-order__order,
@@ -816,6 +1002,54 @@ function fieldError(name: keyof typeof address) {
   margin-top: 16px;
 }
 
+.installation-order__payment {
+  text-align: center;
+}
+
+.installation-order__payment-amount {
+  margin: 4px 0 18px;
+  color: var(--order-accent);
+  font-size: 1.875rem;
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+}
+
+.installation-order__payment-code {
+  display: grid;
+  width: min(100%, 212px);
+  aspect-ratio: 1;
+  place-items: center;
+  margin-inline: auto;
+  overflow: hidden;
+  border: 1px solid var(--order-line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.installation-order__payment-code img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.installation-order__payment-code--animation {
+  border-color: transparent;
+  background: transparent;
+}
+
+.installation-order__payment-reference {
+  margin: 2px 0 0;
+  color: var(--order-muted);
+  font-size: 0.875rem;
+}
+
+.installation-order__payment-reference dd {
+  margin: 3px 0 0;
+  color: var(--order-ink);
+  overflow-wrap: anywhere;
+}
+
 .installation-order__status {
   display: inline-flex;
   align-items: center;
@@ -852,44 +1086,31 @@ function fieldError(name: keyof typeof address) {
   background: #fffaf8;
 }
 
-.installation-order__loading {
-  width: 28px;
-  height: 28px;
-  margin-bottom: 16px;
-  border: 3px solid #dce5d8;
-  border-top-color: var(--order-accent);
-  border-radius: 50%;
-  animation: installation-order-spin 800ms linear infinite;
-}
-
 .installation-order__aside {
+  /* The first 96 pixels of the 600-pixel source are transparent padding. */
+  --illustration-visible-width: 0.84;
   position: sticky;
   top: 24px;
+  display: grid;
   grid-area: illustration;
-  overflow: hidden;
-  border-radius: 12px;
-  background: transparent;
-}
-
-.installation-order__aside img {
-  display: block;
-  width: 100%;
   aspect-ratio: 3 / 2;
-  object-fit: contain;
-  object-position: center;
+  place-items: center;
 }
 
-@keyframes installation-order-spin {
-  to {
-    transform: rotate(360deg);
-  }
+.installation-order__illustration {
+  width: calc(100% * var(--illustration-visible-width));
+  overflow: hidden;
+}
+
+.installation-order__illustration img {
+  display: block;
+  width: calc(100% / var(--illustration-visible-width));
+  max-width: none;
+  height: auto;
+  margin-left: calc(100% - 100% / var(--illustration-visible-width));
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .installation-order__loading {
-    animation: none;
-  }
-
   .installation-order__field input,
   .installation-order__field textarea,
   .installation-order__button {
@@ -908,16 +1129,33 @@ function fieldError(name: keyof typeof address) {
     gap: 18px;
   }
 
+  .installation-order__layout--payment {
+    grid-template-areas: 'main';
+  }
+
+  .installation-order__layout--payment .installation-order__aside {
+    display: none;
+  }
+
   .installation-order__intro h1 {
     font-size: 1.75rem;
   }
 
   .installation-order__aside {
+    --illustration-height: clamp(110px, 32vw, 165px);
     position: static;
+    height: var(--illustration-height);
+    aspect-ratio: auto;
   }
 
-  .installation-order__aside img {
-    height: clamp(110px, 32vw, 165px);
+  .installation-order__illustration {
+    width: min(
+      calc(100% * var(--illustration-visible-width)),
+      calc(
+        var(--illustration-height) * 600 / 317 *
+          var(--illustration-visible-width)
+      )
+    );
   }
 }
 

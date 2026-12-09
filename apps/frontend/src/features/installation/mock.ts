@@ -1,3 +1,4 @@
+import demoQrUrl from '../../assets/installation-qris-demo.png'
 import { ServiceError } from '../../services/contracts'
 import type {
   InstallationOrder,
@@ -65,9 +66,17 @@ export function createInstallationMock(
     async getOrder(id) {
       return findOrder(id)
     },
-    async simulatePayment(id) {
-      order = { ...findOrder(id), status: 'paid' }
-      return order
+    demoPayment: {
+      qrUrl: demoQrUrl,
+      async confirm(id, signal) {
+        signal.throwIfAborted()
+        const pending = findOrder(id)
+        if (pending.status !== 'pending') return pending
+        await new Promise<void>((resolve) => setTimeout(resolve, 2_200))
+        signal.throwIfAborted()
+        order = { ...findOrder(id), status: 'paid' }
+        return order
+      },
     },
   }
 }

@@ -81,6 +81,8 @@ Replace the example UUID and amount with the actual order ID and its quote amoun
 
 Installation quote and installation order **creation endpoints are currently disabled**. Linking works with an existing order; this integration does not enable checkout creation.
 
+With `VITE_INSTALLATION_CHECKOUT_ENABLED=true` in the frontend, the installation payment card shows the QRIS image for a pending order linked to a pending transaction in the configured Midtrans environment. Select **Saya sudah bayar** after paying to refresh the transaction and reload the installation order. The screen labels sandbox codes as test payments.
+
 ## Temporary sandbox settlement simulation
 
 In the sandbox environment only, calling the cancel endpoint is the temporary way to test the paid flow:

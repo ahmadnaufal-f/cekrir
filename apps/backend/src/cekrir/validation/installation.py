@@ -38,9 +38,16 @@ class InstallationOrderInput(BaseModel):
     quote_id: UUID
 
 
+class InstallationQrisRead(BaseModel):
+    order_id: str
+    environment: Literal["sandbox", "production"]
+    status: Literal["creating", "pending", "settlement"]
+
+
 class InstallationOrderRead(BaseModel):
     id: UUID
     amount: int
     currency: Literal["IDR"]
     status: Literal["pending", "paid", "failed", "expired"]
     checkout_url: str | None = None
+    qris: InstallationQrisRead | None = None

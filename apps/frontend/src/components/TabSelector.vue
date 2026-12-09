@@ -7,6 +7,7 @@ const props = defineProps<{
   id: string
   label: string
   tabs: readonly TabOption[]
+  segmented?: boolean
 }>()
 
 const model = defineModel<string>({ required: true })
@@ -23,6 +24,11 @@ const statusPresentation: Record<
   incomplete: { icon: 'warning', label: 'Belum selesai disiapkan' },
   loading: { icon: 'loading', label: 'Memuat status' },
   error: { icon: 'warning', label: 'Status belum tersedia' },
+}
+
+function statusIcon(status: SetupStatus): IconName {
+  const icon = statusPresentation[status].icon
+  return props.segmented && icon === 'warning' ? 'warningRounded' : icon
 }
 
 function handleKeydown(event: KeyboardEvent, currentIndex: number) {
@@ -65,9 +71,19 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number) {
     <div
       ref="tabList"
       class="tab-selector__list"
+      :class="{ 'tab-selector__list--segmented': props.segmented }"
       role="tablist"
       :aria-label="props.label"
     >
+      <span
+        v-if="props.segmented && selectedTabIndex >= 0"
+        class="tab-selector__indicator"
+        :style="{
+          inlineSize: `${100 / props.tabs.length}%`,
+          insetInlineStart: `${(selectedTabIndex * 100) / props.tabs.length}%`,
+        }"
+        aria-hidden="true"
+      />
       <button
         v-for="(tab, index) in props.tabs"
         :id="`${props.id}-${tab.value}`"
@@ -92,7 +108,7 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number) {
           class="tab-selector__status"
           :class="`tab-selector__status--${tab.status}`"
         >
-          <AppIcon :name="statusPresentation[tab.status].icon" />
+          <AppIcon :name="statusIcon(tab.status)" />
           <span class="tab-selector__visually-hidden">
             {{ statusPresentation[tab.status].label }}
           </span>
@@ -185,6 +201,63 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number) {
 
 .tab-selector__status--loading {
   color: #53675a;
+}
+
+.tab-selector__list--segmented {
+  position: relative;
+  isolation: isolate;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #dedfd2;
+  border-radius: 16px;
+  background: #fffdf7;
+}
+
+.tab-selector__indicator {
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  border-radius: 14px;
+  background: #08794f;
+  pointer-events: none;
+  transition: inset-inline-start 220ms cubic-bezier(0.2, 0.65, 0.3, 1);
+}
+
+.tab-selector__list--segmented .tab-selector__tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 46px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: #075b43;
+  font-weight: 700;
+  transition: color 180ms ease-out;
+}
+
+.tab-selector__list--segmented .tab-selector__tab--selected {
+  color: white;
+}
+
+.tab-selector__list--segmented
+  .tab-selector__tab:not(.tab-selector__tab--selected):hover {
+  background: rgb(7 91 67 / 5%);
+}
+
+.tab-selector__list--segmented .tab-selector__tab:focus-visible {
+  outline-offset: -4px;
+}
+
+.tab-selector__list--segmented .tab-selector__status {
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-selector__indicator,
+  .tab-selector__list--segmented .tab-selector__tab {
+    transition: none;
+  }
 }
 
 .tab-selector__visually-hidden {
