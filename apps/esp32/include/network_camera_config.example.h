@@ -14,7 +14,7 @@ constexpr char kWifiPassword[] = "CHANGE_ME";
 constexpr char kApiBaseUrl[] = "https://api.cekrir.bakuretsumagic.my.id/api/v1";
 constexpr char kDeviceId[] = "CHANGE_ME";  // ESP UUID registered on the cloud backend.
 constexpr char kDeviceKey[] = "";  // Optional for the currently public device endpoints.
-constexpr char kCourier[] = "";  // Optional; e.g. jne.
+constexpr char kCourier[] = "";  // Defaults to spx when empty; set another courier if needed.
 constexpr bool kAllowPlainHttp = false;
 constexpr char kApiRootCa[] = "";  // Root CA for the cloud HTTPS certificate.
 }

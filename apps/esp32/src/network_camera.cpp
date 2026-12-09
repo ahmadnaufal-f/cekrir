@@ -37,7 +37,7 @@
 namespace {
 constexpr int kTriggerPin = 14;
 constexpr int kEchoPin = 21;
-constexpr int kBuzzerPin = 42;
+constexpr int kBuzzerPin = 47;
 constexpr int kRgbLedPin = 48;
 constexpr uint32_t kSampleIntervalMs = 200;
 constexpr uint32_t kDistanceLogIntervalMs = 1000;
@@ -283,8 +283,8 @@ void uploadFrame() {
   }
   while (base.endsWith("/")) base.remove(base.length() - 1);
   String url = base + "/devices/" + scan_policy::urlEncode(network_camera_config::kDeviceId).c_str() + "/frames";
-  if (strlen(network_camera_config::kCourier))
-    url += String("?courier=") + scan_policy::urlEncode(network_camera_config::kCourier).c_str();
+  const char* courier = strlen(network_camera_config::kCourier) ? network_camera_config::kCourier : "spx";
+  url += String("?courier=") + scan_policy::urlEncode(courier).c_str();
   Serial.printf("Image request: POST %s\nContent-Type: image/jpeg\nJPEG payload: %u bytes\nX-Device-Key: %s\n",
                 url.c_str(), static_cast<unsigned>(frame->len),
                 strlen(network_camera_config::kDeviceKey) ? "configured (hidden)" : "not set");
