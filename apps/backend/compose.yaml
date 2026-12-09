@@ -4,7 +4,7 @@ name: ${COMPOSE_PROJECT_NAME:-cekrir}
 
 services:
   db:
-    image: cekrir-stack:vm
+    image: postgres:17-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
@@ -21,8 +21,8 @@ services:
       retries: 20
 
   redis:
-    image: cekrir-stack:vm
-    user: cekrir
+    image: redis:7-alpine
+    user: redis
     working_dir: /tmp
     command: ["redis-server", "--dir", "/tmp"]
     restart: unless-stopped
@@ -33,7 +33,7 @@ services:
       retries: 20
 
   api:
-    image: cekrir-stack:vm
+    image: cekrir-api:vm
     build:
       context: .
     user: cekrir
