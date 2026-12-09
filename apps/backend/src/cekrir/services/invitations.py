@@ -11,7 +11,7 @@ from cekrir.db.model import (
     EspDevice,
     FcmDevice,
     FcmDeviceLocation,
-    InstallationQuote,
+    InstallationOrder,
     Location,
     LocationMember,
     Notification,
@@ -107,7 +107,7 @@ def removable(session: Session, location: Location) -> bool:
             CameraDevice,
             CctvCamera,
             LocationMember,
-            InstallationQuote,
+            InstallationOrder,
             Invite,
             Notification,
         )

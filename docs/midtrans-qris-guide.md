@@ -79,7 +79,9 @@ Add `installation_order_id` to the create request when paying for an existing in
 
 Replace the example UUID and amount with the actual order ID and its quote amount. The order must belong to the authenticated user, be pending, and match the amount and IDR currency. An active payment already linked to the order causes a conflict. When a status refresh confirms Midtrans settlement, a linked pending installation order becomes `paid`.
 
-Installation quote and installation order **creation endpoints are currently disabled**. Linking works with an existing order; this integration does not enable checkout creation.
+Create an installation order directly from the address. Start payment with `POST /api/v1/locations/{location_id}/installation/orders/{order_id}/payment`; the server derives the amount and links the Midtrans payment. Retrieve QRIS using the returned Midtrans `order_id` and the existing QR endpoints. The installation order's `checkout_url` remains null.
+
+Configure the Midtrans dashboard Payment Notification URL as `https://<backend-host>/api/v1/midtrans/transactions/notifications`. The backend verifies the signature and fetches the transaction status from Midtrans before recording settlement. Use the transaction status API to reconcile if a notification is missed.
 
 With `VITE_INSTALLATION_CHECKOUT_ENABLED=true` in the frontend, the installation payment card shows the QRIS image for a pending order linked to a pending transaction in the configured Midtrans environment. Select **Saya sudah bayar** after paying to refresh the transaction and reload the installation order. The screen labels sandbox codes as test payments.
 

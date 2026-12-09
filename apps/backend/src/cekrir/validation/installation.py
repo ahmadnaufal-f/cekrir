@@ -1,8 +1,9 @@
 import re
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class InstallationAddress(BaseModel):
@@ -26,16 +27,29 @@ class InstallationAddress(BaseModel):
         return ("+" if value.startswith("+") else "") + digits
 
 
-class InstallationQuoteInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    address: InstallationAddress
-
-
 class InstallationOrderInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    quote_id: UUID
+    address: InstallationAddress | None = None
+    quote_id: str | None = Field(default=None, min_length=1, max_length=8192)
+
+    @model_validator(mode="after")
+    def check_input(self):
+        if (self.address is None) == (self.quote_id is None):
+            raise ValueError("Provide either address or quote_id")
+        return self
+
+
+class InstallationQuoteInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    address: InstallationAddress
+
+
+class InstallationQuoteRead(BaseModel):
+    id: str
+    amount: int
+    currency: Literal["IDR"] = "IDR"
+    expires_at: datetime
 
 
 class InstallationQrisRead(BaseModel):

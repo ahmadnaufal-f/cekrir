@@ -29,6 +29,10 @@ Except for health and the public authentication endpoints, send `Authorization: 
 | POST | `/api/v1/shipments` | `shipments:create` | JSON `resi_number`, `courier`. Returns shipment: 201 if created, 200 if already present. Tracking provider failure: 502. |
 | POST | `/api/v1/shipments/expected` | `shipments:create` | Save an expected SPX package at the account's receiving location. Returns 201 when created or 200 for an existing package. |
 | POST | `/api/v1/shipments/analyze-screenshot` | `shipments:create` | Raw PNG, JPEG, or WebP. Returns extracted shipment fields for review. See [Screenshot autofill](#screenshot-autofill). |
+| POST | `/api/v1/locations/{location_id}/installation/quotes` | `locations:manage` | Frontend compatibility. Creates or reuses a pending installation order and returns its ID as the quote ID. |
+| POST | `/api/v1/locations/{location_id}/installation/orders` | `locations:manage` | Creates an order from `address`; or accepts the compatibility `quote_id` (the order ID) and starts payment. Requires `Idempotency-Key`. |
+| POST | `/api/v1/locations/{location_id}/installation/orders/{order_id}/payment` | `payments:create` | Starts a linked Midtrans QRIS transaction, or returns the existing active payment. Use its `order_id` with the Midtrans QR and status endpoints. |
+| POST | `/api/v1/midtrans/transactions/notifications` | Midtrans signature | Midtrans notification endpoint. Validates the signature and rechecks transaction status with Midtrans; settlement marks the linked installation order paid. |
 | GET | `/api/v1/locations/{location_id}/installation/orders/current` | `locations:manage` | Returns the current pending or unfulfilled paid installation order, or `null`. Requires the current location owner. |
 | GET | `/api/v1/locations/{location_id}/installation/orders/{order_id}` | `locations:manage` | Returns a location-scoped installation order for its current owner, or 404. |
 | POST | `/api/v1/shipments/{shipment_id}/refresh` | `shipments:refresh` | Refreshes tracking and returns the shipment; 404 if missing, 422 if courier is unknown, 502 for provider failure. |

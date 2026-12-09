@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from cekrir.validation.installation import InstallationQuoteInput
+from cekrir.validation.installation import InstallationOrderInput
 
 
 def address(**overrides):
@@ -17,7 +17,7 @@ def address(**overrides):
 
 
 def test_address_normalizes_whitespace_and_phone():
-    result = InstallationQuoteInput(address=address()).address
+    result = InstallationOrderInput(address=address()).address
     assert result.recipient_name == "Sari"
     assert result.phone == "+6281234567890"
     assert result.street_address == "Jalan Mawar 1"
@@ -26,15 +26,15 @@ def test_address_normalizes_whitespace_and_phone():
 @pytest.mark.parametrize("phone", ["123", "1234567890123456", "+62 ext 12345678", "++62812345678"])
 def test_invalid_phone_is_rejected(phone):
     with pytest.raises(ValidationError):
-        InstallationQuoteInput(address=address(phone=phone))
+        InstallationOrderInput(address=address(phone=phone))
 
 
 @pytest.mark.parametrize("postal_code", ["4012", "401234", "40A23", "１２３４５"])
 def test_invalid_postal_code_is_rejected(postal_code):
     with pytest.raises(ValidationError):
-        InstallationQuoteInput(address=address(postal_code=postal_code))
+        InstallationOrderInput(address=address(postal_code=postal_code))
 
 
 def test_client_cannot_supply_price():
     with pytest.raises(ValidationError):
-        InstallationQuoteInput.model_validate({"address": address(), "amount": 1})
+        InstallationOrderInput.model_validate({"address": address(), "amount": 1})

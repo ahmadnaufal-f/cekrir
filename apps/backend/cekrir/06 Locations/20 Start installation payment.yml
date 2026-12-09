@@ -1,0 +1,15 @@
+info:
+  name: Start installation payment
+  type: http
+  seq: 20
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/locations/{{locationId}}/installation/orders/{{installationOrderId}}/payment"
+  headers:
+    - name: Authorization
+      value: "Bearer {{accessToken}}"
+  body:
+    type: none
+docs:
+  content: Starts a QRIS transaction linked to the installation order, or returns its existing active payment. Use the returned order_id with the backend Midtrans QR and status requests.
+  type: text/markdown

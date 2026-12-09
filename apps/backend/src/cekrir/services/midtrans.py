@@ -11,7 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from cekrir.config import Settings
-from cekrir.db.model import InstallationOrder, InstallationQuote, Payment
+from cekrir.db.model import InstallationOrder, Payment
 
 
 class MidtransError(Exception):
@@ -122,6 +122,8 @@ def _update(
             raise ValueError("Unexpected amount")
         if not isinstance(status, str) or not 1 <= len(status) <= 32:
             raise ValueError("Invalid status")
+        if status == "settlement" and data.get("fraud_status") not in (None, "accept"):
+            raise ValueError("Settlement did not pass fraud checks")
     except (ValueError, KeyError, TypeError, InvalidOperation) as exc:
         raise MidtransError("Invalid Midtrans response; check transaction status") from exc
     if simulate_cancel and status != "cancel":
@@ -167,8 +169,7 @@ def create(
         raise MidtransError("Midtrans server key is not configured")
     if installation_order_id is not None:
         order_details = session.execute(
-            select(InstallationOrder, InstallationQuote.amount, InstallationQuote.currency)
-            .join(InstallationQuote, InstallationQuote.id == InstallationOrder.quote_id)
+            select(InstallationOrder, InstallationOrder.amount, InstallationOrder.currency)
             .where(
                 InstallationOrder.id == installation_order_id,
                 InstallationOrder.admin_user_id == user_id,
