@@ -106,28 +106,28 @@ Earlier Compose versions initialized PostgreSQL with user `cekrir`. An existing 
 ## 5. Build and start the containers
 
 ```bash
-sudo docker compose build --pull --no-cache api
+sudo docker compose build api
 sudo docker compose up -d db redis
 sudo docker compose run --rm api alembic -c /workspace/apps/backend/alembic.ini upgrade head
 sudo docker compose up -d api
 sudo docker compose ps
 ```
 
-The first build downloads base images and Python dependencies. It builds one shared image from `apps/backend/Dockerfile`; the `db`, `redis`, and `api` services run that image in three separate containers with different commands. The database container retains the official PostgreSQL entrypoint and the PostgreSQL 17 Alpine base. The build installs available Alpine package updates, but this does not guarantee that all image vulnerabilities are fixed. Scan the completed image before deployment. The `run --rm` command temporarily uses the API image to apply Alembic migrations, then removes that one-off container. Compose passes the seed settings from `.env` into the API container. Recreate the container after editing `.env` to update its environment. Migrations do not run automatically on container startup; run the Alembic command separately. If the migration fails, fix the error and rerun it before starting the API. Compose waits for PostgreSQL and Redis to be healthy before starting the API.
+The first build downloads base images and Python dependencies. The API image uses prebuilt Linux wheels; PostgreSQL and Redis use separate official images. PostgreSQL remains on `postgres:17-alpine` and the existing named database volume. See [backend Docker build](backend-docker-build.md) for build details and existing CCTV volume ownership. The `run --rm` command temporarily uses the API image to apply Alembic migrations, then removes that one-off container. Compose passes the seed settings from `.env` into the API container. Recreate the container after editing `.env` to update its environment. Migrations do not run automatically on container startup; run the Alembic command separately. If the migration fails, fix the error and rerun it before starting the API. Compose waits for PostgreSQL and Redis to be healthy before starting the API.
 
-The API's Uvicorn command is visible in `apps/backend/compose.yaml` under `api.command`. It starts `cekrir.main:app` on port 8000 inside the container. The shared image defaults to PostgreSQL; Compose supplies the Redis and API commands for the other containers.
+The API's Uvicorn command is visible in `apps/backend/compose.yaml` under `api.command`. It starts `cekrir.main:app` on port 8000 inside the API container.
 
-After building, if Docker Scout is installed on the VM, inspect the **final shared image** for critical and high vulnerabilities:
+After building, if Docker Scout is installed on the VM, inspect the API image for critical and high vulnerabilities:
 
 ```bash
-sudo docker scout cves --only-severity critical,high cekrir-stack:vm
+sudo docker scout cves --only-severity critical,high cekrir-api:vm
 ```
 
-Check the reported package, CVE, and fix availability before deployment. The `postgres:17-alpine` tag can point to a different image over time. Rebuilding with `--pull --no-cache` fetches current base images and reruns Alpine package updates, but it does not guarantee that all findings are fixed. The shared image also contains Redis, Python, and application dependencies, which need their own review.
+Check the reported package, CVE, and fix availability before deployment. Image tags can point to different images over time. Inspect the PostgreSQL and Redis images separately.
 
 ### How PostgreSQL is set up
 
-You do **not** need to install PostgreSQL separately on Ubuntu. The shared image is based on PostgreSQL 17 Alpine. The `db` service starts PostgreSQL in Docker. The first time it starts with a new database volume, it creates:
+You do **not** need to install PostgreSQL separately on Ubuntu. The `db` service uses PostgreSQL 17 Alpine. The first time it starts with a new database volume, it creates:
 
 - Database: `cekrir`
 - Database user: `postgres`
@@ -211,7 +211,7 @@ sudo docker compose exec -T db pg_dump -U postgres -d cekrir -Fc > cekrir-backup
 
 # After testing the new image and backup restoration, pull and update
 git pull
-sudo docker compose build --pull --no-cache api
+sudo docker compose build api
 sudo docker compose run --rm api alembic -c /workspace/apps/backend/alembic.ini upgrade head
 sudo docker compose up -d
 ```
