@@ -168,6 +168,7 @@ export function createApiClient(options: ClientOptions = {}) {
     init: RequestInit = {},
     token?: string,
     timeoutMs = 15000,
+    decode?: (response: Response) => Promise<T>,
   ): Promise<T> {
     if (!path.startsWith('/') || path.startsWith('//') || path.includes('://'))
       throw new ServiceError('configuration', 'Alamat API tidak valid.')
@@ -192,9 +193,10 @@ export function createApiClient(options: ClientOptions = {}) {
           ...(init.signal ? [init.signal] : []),
         ]),
       })
-      const body: unknown = await response.json().catch(() => null)
-      if (!response.ok) throw apiError(response.status, body)
-      return body as T
+      if (!response.ok)
+        throw apiError(response.status, await response.json().catch(() => null))
+      if (decode) return await decode(response)
+      return (await response.json().catch(() => null)) as T
     } catch (error) {
       if (error instanceof ServiceError) throw error
       if (controller.signal.aborted || init.signal?.aborted)
@@ -241,13 +243,14 @@ export function createApiClient(options: ClientOptions = {}) {
     path: string,
     init?: RequestInit,
     timeoutMs?: number,
+    decode?: (response: Response) => Promise<T>,
   ): Promise<T> {
     const version = generation
     if (!pair) throw apiError(401, null)
     if (now() >= expiresAt - 30000) await refresh()
     const sentToken = pair?.access_token
     try {
-      const result = await raw<T>(path, init, sentToken, timeoutMs)
+      const result = await raw<T>(path, init, sentToken, timeoutMs, decode)
       if (version !== generation)
         throw new ServiceError('cancelled', 'Permintaan dibatalkan.')
       return result
@@ -258,7 +261,13 @@ export function createApiClient(options: ClientOptions = {}) {
       // Another request may already have renewed the rejected token.
       if (pair?.access_token === sentToken) await refresh()
       try {
-        const result = await raw<T>(path, init, pair?.access_token, timeoutMs)
+        const result = await raw<T>(
+          path,
+          init,
+          pair?.access_token,
+          timeoutMs,
+          decode,
+        )
         if (version !== generation)
           throw new ServiceError('cancelled', 'Permintaan dibatalkan.')
         return result
@@ -353,6 +362,30 @@ export function createApiClient(options: ClientOptions = {}) {
           { signal },
         ),
       )
+    },
+    qris: {
+      image(orderId, signal) {
+        return authorized(
+          `/midtrans/transactions/${encodeURIComponent(orderId)}/qr/bordered`,
+          { signal, headers: { Accept: 'image/png' } },
+          35_000,
+          async (response) => {
+            const image = await response.blob()
+            if (image.type !== 'image/png' || !image.size)
+              throw new ServiceError(
+                'invalid_qris_image',
+                'Gambar QRIS tidak tersedia.',
+              )
+            return image
+          },
+        )
+      },
+      async refreshStatus(orderId, signal) {
+        await authorized(
+          `/midtrans/transactions/${encodeURIComponent(orderId)}`,
+          { signal },
+        )
+      },
     },
   }
   const installations = new Map<string, string>()

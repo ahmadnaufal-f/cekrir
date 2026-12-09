@@ -1,4 +1,4 @@
-import { onScopeDispose, reactive, shallowRef } from 'vue'
+import { computed, onScopeDispose, reactive, shallowRef, watch } from 'vue'
 import {
   validateInstallationAddress,
   type AddressErrors,
@@ -10,6 +10,9 @@ import {
 import { ServiceError } from '../services/contracts'
 
 type Operation = 'restore' | 'quote' | 'checkout' | 'status'
+type QrisImage =
+  | { status: 'loading' | 'failed' }
+  | { status: 'ready'; url: string }
 
 export function useInstallationOrder(
   service: InstallationService | undefined,
@@ -29,11 +32,49 @@ export function useInstallationOrder(
   const operation = shallowRef<Operation | null>(null)
   const error = shallowRef('')
   const restoreFailed = shallowRef(false)
+  const qrisImage = shallowRef<QrisImage | null>(null)
+  const qrisAttempt = shallowRef(0)
+  const qrisOrderId = computed(() => {
+    const qris = order.value?.qris
+    return mode === 'live' &&
+      order.value?.status === 'pending' &&
+      qris?.status === 'pending'
+      ? qris.order_id
+      : null
+  })
   const controller = new AbortController()
   const { signal } = controller
   let checkoutKey: string | null = null
 
   onScopeDispose(() => controller.abort())
+
+  watch([qrisOrderId, qrisAttempt], async ([id], _previous, onCleanup) => {
+    const qris = service?.qris
+    if (!id || !qris) {
+      qrisImage.value = null
+      return
+    }
+    const imageController = new AbortController()
+    let objectUrl: string | undefined
+    onCleanup(() => {
+      imageController.abort()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    })
+    qrisImage.value = { status: 'loading' }
+    try {
+      const image = await qris.image(id, imageController.signal)
+      if (imageController.signal.aborted) return
+      objectUrl = URL.createObjectURL(image)
+      qrisImage.value = { status: 'ready', url: objectUrl }
+    } catch {
+      if (!imageController.signal.aborted)
+        qrisImage.value = { status: 'failed' }
+    }
+  })
+
+  function retryQrisImage() {
+    qrisAttempt.value++
+  }
 
   async function run(
     kind: Operation,
@@ -119,9 +160,14 @@ export function useInstallationOrder(
         try {
           result = await api.createOrder(currentQuote.id, checkoutKey, signal)
         } catch (cause) {
-          if (!(cause instanceof ServiceError) || cause.status !== 409)
+          if (
+            signal.aborted ||
+            !(cause instanceof ServiceError) ||
+            (cause.status !== 0 && cause.status !== 409 && cause.status < 500)
+          )
             throw cause
           result = await api.current(signal)
+          if (!result && cause.status !== 409) throw cause
         }
       }
       if (signal.aborted) return
@@ -135,8 +181,11 @@ export function useInstallationOrder(
   }
 
   function refreshOrder() {
-    const id = order.value?.id
+    const current = order.value
+    const id = current?.id
     return run(id ? 'status' : 'restore', async (api) => {
+      if (mode === 'live' && current?.status === 'pending' && current.qris)
+        await api.qris?.refreshStatus(current.qris.order_id, signal)
       const result = id
         ? await api.getOrder(id, signal)
         : await api.current(signal)
@@ -160,7 +209,7 @@ export function useInstallationOrder(
     const pending = order.value
     if (mode !== 'mock' || pending?.status !== 'pending') return
     return run('status', async (api) => {
-      const result = await api.simulatePayment?.(pending.id)
+      const result = await api.demoPayment?.confirm(pending.id, signal)
       if (!signal.aborted && result) order.value = result
     })
   }
@@ -175,6 +224,8 @@ export function useInstallationOrder(
     operation,
     error,
     restoreFailed,
+    qrisImage,
+    retryQrisImage,
     checkAddress,
     createOrder,
     refreshOrder,
