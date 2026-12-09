@@ -42,6 +42,8 @@ RUN postgres --version \
     && redis-cli --version \
     && ffmpeg -version \
     && python -c "import alembic, bcrypt, cekrir.main, psycopg, redis, zxingcpp"
+RUN mkdir -p /var/lib/cekrir/cctv-photos \
+    && chown -R cekrir:cekrir /var/lib/cekrir
 
 # Retain the official PostgreSQL entrypoint and default. Compose overrides the
 # command and user for Redis and the API, while the db service runs PostgreSQL.

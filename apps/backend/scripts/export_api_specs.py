@@ -38,6 +38,10 @@ def main() -> None:
                 operation["security"] = []
             if method == "post" and path == "/api/v1/devices/{device_id}/cctv/{camera_id}/capture":
                 operation["security"] = []
+            if method == "put" and path == (
+                "/api/v1/locations/{location_id}/cctv/{camera_id}/captures/{capture_id}"
+            ):
+                operation["security"] = [{"IngestKey": []}]
             if method == "post" and path in {"/api/v1/detections", "/api/v1/detections/frame"}:
                 operation["security"].append({"IngestKey": []})
                 operation["description"] = (

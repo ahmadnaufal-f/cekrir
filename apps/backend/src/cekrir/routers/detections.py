@@ -49,7 +49,8 @@ def capture_device_cctv(
         request.app.state.settings.cctv_photo_dir, location_id, camera_id, capture_id
     )
     background_tasks.add_task(
-        esp_cctv_capture.capture_snapshot, path, stream_url, username, password
+        esp_cctv_capture.capture_snapshot, path, stream_url, username, password,
+        request.app.state.settings, camera_id, capture_id,
     )
     return {"capture_id": capture_id, "status": "queued"}
 
