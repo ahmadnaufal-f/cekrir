@@ -1,0 +1,30 @@
+info:
+  name: Create installation order
+  type: http
+  seq: 17
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/locations/{{locationId}}/installation/orders"
+  headers:
+    - name: Authorization
+      value: "Bearer {{accessToken}}"
+    - name: Content-Type
+      value: application/json
+    - name: Idempotency-Key
+      value: "{{installationIdempotencyKey}}"
+  body:
+    type: json
+    data: |-
+      {
+        "address": {
+          "recipient_name": "Example Recipient",
+          "phone": "+6281234567890",
+          "street_address": "Example Street 1",
+          "city": "Jakarta",
+          "province": "DKI Jakarta",
+          "postal_code": "10110"
+        }
+      }
+docs:
+  content: Set installationIdempotencyKey to a unique value and use it again for retries with the same address. Copy the returned id into installationOrderId, then call Start installation payment.
+  type: text/markdown

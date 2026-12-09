@@ -1,30 +1,20 @@
-# Installation checkout foundation
+# Installation orders and payment
 
-The installation quote and order tables are preparation for the frontend checkout.
-They do not enable checkout or take payments. Keep
-`VITE_INSTALLATION_CHECKOUT_ENABLED` disabled.
+Installation orders store the address, price, owner and status in one table.
+The address is encrypted with a key derived from the backend JWT secret. Create
+an order with `POST /api/v1/locations/{location_id}/installation/orders`, then
+start QRIS payment with `POST /api/v1/locations/{location_id}/installation/orders/{order_id}/payment`.
+The payment record references the order. Configure the Midtrans notification URL
+as documented in [the Midtrans guide](midtrans-qris-guide.md); a verified settlement
+updates the order to paid. Paid means payment received, not installation completed.
 
-Migration `20261203_0015` creates separate records from the existing payment
-drafts. A quote holds a price and product snapshot, an expiration, and a field
-reserved for an encrypted address. An order is bound to the quote's location and
-requesting admin. The database prevents duplicate quote use, duplicate
-idempotency keys within an admin and location, duplicate provider references,
-and more than one pending or paid-but-unfulfilled order per location.
+Migration `20261210_0023` moves existing price and address snapshots into their
+orders and drops `installation_quotes`. Unordered historical quotes are preserved
+as expired orders. Existing payment links and order IDs are unchanged. The migration
+cannot be automatically downgraded; retain a database backup before deployment.
 
-The address validator normalizes input and rejects client-provided pricing. The
-quote and order creation routes validate requests and always return 503 for an
-authorized location owner; they do not create records or contact a provider.
-The owner-authorized current-order and single-order GET routes are available
-after migration. Since no provider is integrated, checkout URLs are always null.
-The ciphertext column alone does not encrypt
-data: implement authenticated encryption and key management before storing any
-addresses. Do not insert real customer data into these tables yet.
-
-Before enabling checkout, implement installation eligibility checks,
-server-side pricing and serviceability, quote creation and expiration, safe
-order creation and recovery, the payment provider and verified callbacks,
-reconciliation, and durable fulfillment. Enforce payment state transitions in
-the service; the database checks do not establish payment authenticity. Define
-address access, retention and deletion procedures, and test provider retries and
-concurrent requests against PostgreSQL and the provider sandbox. Publish the API
-contract and apply the migration only as part of a reviewed deployment.
+For compatibility with the existing frontend, `POST .../installation/quotes`
+creates or reuses a pending order and returns the order ID as the quote ID. Sending
+that ID to `POST .../installation/orders` starts its payment and returns Midtrans's
+QR image URL as `checkout_url`. The compatibility response does not add a quote
+table. Configure and test Midtrans in the target environment before enabling checkout.

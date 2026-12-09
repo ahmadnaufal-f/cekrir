@@ -1,11 +1,15 @@
+import hashlib
+import hmac
 from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from cekrir.db.model import Payment
 from cekrir.db.session import get_session
 from cekrir.dependencies import get_user_id
 from cekrir.middleware import RequirePermission
@@ -45,6 +49,37 @@ def call(operation, *args):
         raise HTTPException(409, str(exc)) from exc
     except midtrans.MidtransError as exc:
         raise HTTPException(502, str(exc)) from exc
+
+
+class MidtransNotification(BaseModel):
+    order_id: str = Field(min_length=1, max_length=50, pattern=r"^[A-Za-z0-9_-]+$")
+    status_code: str = Field(min_length=1, max_length=10)
+    gross_amount: str = Field(min_length=1, max_length=32)
+    signature_key: str = Field(min_length=128, max_length=128)
+
+
+@router.post("/notifications")
+def payment_notification(
+    payload: MidtransNotification, request: Request, session: Session = Depends(get_session)
+):
+    settings = request.app.state.settings
+    key = settings.midtrans_server_key
+    if not key or not key.get_secret_value():
+        raise HTTPException(503, "Midtrans server key is not configured")
+    message = payload.order_id + payload.status_code + payload.gross_amount + key.get_secret_value()
+    expected = hashlib.sha512(message.encode()).hexdigest()
+    if not hmac.compare_digest(expected, payload.signature_key.lower()):
+        raise HTTPException(401, "Invalid Midtrans signature")
+    payment = session.scalar(
+        select(Payment).where(
+            Payment.order_id == payload.order_id,
+            Payment.environment == settings.midtrans_environment,
+        )
+    )
+    if payment is None:
+        raise HTTPException(404, "Transaction not found")
+    call(midtrans.status, session, payment.user_id, settings, payment.order_id)
+    return {"detail": "Notification processed"}
 
 
 @router.post(

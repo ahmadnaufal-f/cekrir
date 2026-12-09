@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     tracking_api_key: SecretStr | None = None
     ingest_api_key: SecretStr | None = None
     environment: Literal["production", "staging"] = "production"
+    installation_price: int = Field(default=100000, gt=0, le=10000000)
     staging_allow_unauthenticated_esp: bool = False
     midtrans_server_key: SecretStr | None = None
     midtrans_environment: Literal["sandbox", "production"] = "sandbox"

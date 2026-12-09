@@ -78,6 +78,7 @@ services:
       - CEKRIR_FIREBASE_CREDENTIALS_FILE=/cekrir-app-firebase-adminsdk-fbsvc-5b49c57c93.json
       - CEKRIR_MIDTRANS_SERVER_KEY=${CEKRIR_MIDTRANS_SERVER_KEY:?Set CEKRIR_MIDTRANS_SERVER_KEY}
       - CEKRIR_MIDTRANS_ENVIRONMENT=${CEKRIR_MIDTRANS_ENVIRONMENT:-sandbox}
+      - CEKRIR_INSTALLATION_PRICE=${CEKRIR_INSTALLATION_PRICE:-100000}
     volumes:
       - type: bind
         source: ../../cekrir-app-firebase-adminsdk-fbsvc-5b49c57c93.json

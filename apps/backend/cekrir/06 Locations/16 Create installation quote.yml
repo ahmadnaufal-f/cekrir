@@ -1,0 +1,28 @@
+info:
+  name: Create installation order via quote compatibility
+  type: http
+  seq: 16
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/locations/{{locationId}}/installation/quotes"
+  headers:
+    - name: Authorization
+      value: "Bearer {{accessToken}}"
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "address": {
+          "recipient_name": "Example Recipient",
+          "phone": "+6281234567890",
+          "street_address": "Example Street 1",
+          "city": "Jakarta",
+          "province": "DKI Jakarta",
+          "postal_code": "10110"
+        }
+      }
+docs:
+  content: This request creates or reuses a pending installation order. Its response id is the order id; send it as quote_id to the installation order endpoint to start payment. There is no quote table.
+  type: text/markdown
