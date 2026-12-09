@@ -24,11 +24,14 @@ COPY --from=uv /uv /uvx /bin/
 # zxing-cpp has no locked musllinux wheel and is compiled for Alpine.
 RUN apk add --no-cache build-base cmake ninja python3-dev linux-headers
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+# Preserve downloaded packages and compiled wheels across rebuilds and failed builds.
+RUN --mount=type=cache,id=cekrir-uv-cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 COPY migrations ./migrations
 COPY alembic.ini ./alembic.ini
-RUN uv sync --frozen --no-dev
+RUN --mount=type=cache,id=cekrir-uv-cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev
 
 FROM base AS runtime
 COPY --from=builder /workspace/apps/backend /workspace/apps/backend
