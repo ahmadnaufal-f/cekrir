@@ -33,6 +33,8 @@ const {
   operation,
   error,
   restoreFailed,
+  qrisImage,
+  retryQrisImage,
   checkAddress,
   createOrder,
   refreshOrder,
@@ -44,6 +46,22 @@ const {
 const busy = computed(() => operation.value !== null)
 const demoPayment = computed(() =>
   props.mode === 'mock' ? props.service?.demoPayment : undefined,
+)
+const midtransPayment = computed(() =>
+  props.mode === 'live' ? order.value?.qris : undefined,
+)
+const showPaymentCard = computed(
+  () =>
+    (demoPayment.value || midtransPayment.value) &&
+    (order.value?.status === 'pending' || order.value?.status === 'paid'),
+)
+const paymentQrUrl = computed(
+  () =>
+    demoPayment.value?.qrUrl ??
+    (qrisImage.value?.status === 'ready' ? qrisImage.value.url : undefined),
+)
+const sandboxPayment = computed(
+  () => midtransPayment.value?.environment === 'sandbox',
 )
 const checkingPayment = computed(
   () => operation.value === 'status' && order.value?.status === 'pending',
@@ -148,7 +166,7 @@ onUnmounted(() => {
     <div
       class="installation-order__layout"
       :class="{
-        'installation-order__layout--demo-payment': demoPayment && order,
+        'installation-order__layout--payment': showPaymentCard,
       }"
     >
       <aside class="installation-order__aside">
@@ -199,22 +217,21 @@ onUnmounted(() => {
         </section>
 
         <section
-          v-else-if="
-            demoPayment &&
-            (order?.status === 'pending' || order?.status === 'paid')
-          "
+          v-else-if="order && showPaymentCard"
           class="installation-order__order installation-order__payment"
-          aria-labelledby="demo-payment-title"
+          aria-labelledby="installation-payment-title"
         >
           <h2
-            id="demo-payment-title"
+            id="installation-payment-title"
             ref="stepHeading"
             tabindex="-1"
             aria-live="polite"
           >
             {{
               order.status === 'paid'
-                ? 'Pembayaran berhasil'
+                ? sandboxPayment
+                  ? 'Simulasi berhasil'
+                  : 'Pembayaran berhasil'
                 : 'Bayar dengan QRIS'
             }}
           </h2>
@@ -233,10 +250,20 @@ onUnmounted(() => {
               :confirmed="order.status === 'paid'"
             />
             <img
-              v-else
-              :src="demoPayment.qrUrl"
+              v-else-if="paymentQrUrl"
+              :src="paymentQrUrl"
               alt="Kode pembayaran QRIS Cekrir"
             />
+            <p v-else-if="qrisImage?.status === 'failed'" role="alert">
+              Kode QRIS belum dapat dimuat.
+            </p>
+            <p v-else role="status">
+              {{
+                midtransPayment?.status === 'creating'
+                  ? 'Kode QRIS sedang disiapkan.'
+                  : 'Memuat kode QRIS…'
+              }}
+            </p>
           </div>
           <p
             v-if="checkingPayment"
@@ -250,7 +277,9 @@ onUnmounted(() => {
               <dt>Nomor pesanan</dt>
               <dd>{{ order.id }}</dd>
             </dl>
-            <p class="installation-order__order-copy">{{ paidOrderMessage }}</p>
+            <p v-if="!sandboxPayment" class="installation-order__order-copy">
+              {{ paidOrderMessage }}
+            </p>
             <button
               class="installation-order__button"
               type="button"
@@ -260,14 +289,45 @@ onUnmounted(() => {
             </button>
           </template>
           <template v-else>
+            <p
+              v-if="
+                midtransPayment &&
+                !sandboxPayment &&
+                paymentQrUrl &&
+                !checkingPayment
+              "
+              class="installation-order__order-copy"
+            >
+              Pindai kode dengan aplikasi bank atau dompet digital yang
+              mendukung QRIS.
+            </p>
+            <button
+              v-if="!checkingPayment && qrisImage?.status === 'failed'"
+              class="installation-order__text-button"
+              type="button"
+              :disabled="busy"
+              @click="retryQrisImage"
+            >
+              Muat ulang kode QRIS
+            </button>
             <button
               class="installation-order__button"
               type="button"
               :disabled="busy"
-              @click="simulatePayment"
+              @click="demoPayment ? simulatePayment() : refreshOrder()"
             >
               Saya sudah bayar
             </button>
+            <a
+              v-if="order.checkout_url"
+              class="installation-order__button installation-order__button--link"
+              :href="order.checkout_url"
+              :target="checkoutTarget"
+              rel="noopener noreferrer"
+            >
+              Lanjutkan ke pembayaran
+              <AppIcon name="external" />
+            </a>
           </template>
           <p v-if="error" class="installation-order__error" role="alert">
             {{ error }}
@@ -1069,11 +1129,11 @@ onUnmounted(() => {
     gap: 18px;
   }
 
-  .installation-order__layout--demo-payment {
+  .installation-order__layout--payment {
     grid-template-areas: 'main';
   }
 
-  .installation-order__layout--demo-payment .installation-order__aside {
+  .installation-order__layout--payment .installation-order__aside {
     display: none;
   }
 

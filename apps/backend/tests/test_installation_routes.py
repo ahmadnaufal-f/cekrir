@@ -6,7 +6,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from cekrir.config import Settings
-from cekrir.db.model import InstallationOrder, InstallationQuote, Location, Role, User
+from cekrir.db.model import InstallationOrder, InstallationQuote, Location, Payment, Role, User
 from cekrir.db.session import get_session
 from cekrir.main import create_app
 
@@ -162,9 +162,36 @@ def test_installation_routes_are_owner_scoped_and_checkout_fails_closed(
                 "currency": "IDR",
                 "status": "pending",
                 "checkout_url": None,
+                "qris": None,
             }
             assert client.get(f"{path}/orders/current", headers=headers).json() == expected
             assert client.get(f"{path}/orders/{order.id}", headers=headers).json() == expected
+
+            payment = Payment(
+                user_id=admin.id,
+                idempotency_key="qris-key",
+                reference="qris-order",
+                order_id="qris-order",
+                amount=quote.amount,
+                status="creating",
+                environment="production",
+                installation_order_id=order.id,
+            )
+            session.add(payment)
+            session.flush()
+            assert client.get(f"{path}/orders/current", headers=headers).json() == expected
+            payment.environment = "sandbox"
+            session.flush()
+            assert client.get(f"{path}/orders/current", headers=headers).json() == {
+                **expected,
+                "qris": {"order_id": "qris-order", "environment": "sandbox", "status": "creating"},
+            }
+            payment.status = "pending"
+            session.flush()
+            assert client.get(f"{path}/orders/{order.id}", headers=headers).json() == {
+                **expected,
+                "qris": {"order_id": "qris-order", "environment": "sandbox", "status": "pending"},
+            }
             assert (
                 client.get(
                     f"/api/v1/locations/{other_location.id}/installation/orders/{order.id}",
@@ -173,8 +200,14 @@ def test_installation_routes_are_owner_scoped_and_checkout_fails_closed(
                 == 404
             )
             order.status, order.fulfillment_status = "paid", "completed"
+            payment.status = "settlement"
             session.flush()
             assert client.get(f"{path}/orders/current", headers=headers).json() is None
+            assert client.get(f"{path}/orders/{order.id}", headers=headers).json()["qris"] == {
+                "order_id": "qris-order",
+                "environment": "sandbox",
+                "status": "settlement",
+            }
             admin.is_active = False
             session.flush()
             assert client.get(f"{path}/orders/current", headers=headers).status_code == 403

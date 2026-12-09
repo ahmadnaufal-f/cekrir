@@ -58,6 +58,61 @@ describe('useInstallationOrder', () => {
     vi.restoreAllMocks()
   })
 
+  it('retries a QRIS image and removes it when the refreshed order is paid', async () => {
+    const order: InstallationOrder = {
+      ...pendingOrder,
+      checkout_url: null,
+      qris: {
+        order_id: 'qris-order',
+        environment: 'sandbox',
+        status: 'pending',
+      },
+    }
+    const qris = {
+      image: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('image unavailable'))
+        .mockResolvedValueOnce(new Blob(['image'], { type: 'image/png' })),
+      refreshStatus: vi.fn().mockResolvedValue(undefined),
+    }
+    const service = makeService({
+      current: vi.fn().mockResolvedValue(order),
+      getOrder: vi
+        .fn()
+        .mockResolvedValue({ ...order, status: 'paid', qris: null }),
+      qris,
+    })
+    const createObjectURL = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:qris')
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL')
+    const scope = effectScope()
+    const state = scope.run(() => useInstallationOrder(service, 'live'))!
+    await vi.waitFor(() => expect(state.qrisImage.value?.status).toBe('failed'))
+    state.retryQrisImage()
+    await vi.waitFor(() => {
+      expect(state.qrisImage.value).toEqual({
+        status: 'ready',
+        url: 'blob:qris',
+      })
+    })
+    expect(qris.image).toHaveBeenCalledTimes(2)
+    expect(createObjectURL).toHaveBeenCalledOnce()
+
+    await state.refreshOrder()
+    expect(qris.refreshStatus).toHaveBeenCalledWith(
+      'qris-order',
+      expect.any(AbortSignal),
+    )
+    expect(qris.refreshStatus).toHaveBeenCalledBefore(
+      vi.mocked(service.getOrder),
+    )
+    expect(state.order.value?.status).toBe('paid')
+    expect(state.qrisImage.value).toBeNull()
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:qris')
+    scope.stop()
+  })
+
   it('validates the address before requesting a quote', async () => {
     const service = makeService()
     const scope = effectScope()
