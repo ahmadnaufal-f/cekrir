@@ -75,11 +75,16 @@ services:
       - TUYA_API_ENDPOINT
       - TUYA_LOCATION_DEVICES
       - CEKRIR_CCTV_ENCRYPTION_KEY
+      - CEKRIR_CCTV_PHOTO_DIR=/var/lib/cekrir/cctv-photos
+      - CEKRIR_CCTV_FORWARD_BASE_URL
+      - CEKRIR_CCTV_FORWARD_INGEST_KEY
+      - CEKRIR_CCTV_FORWARD_TARGETS
       - CEKRIR_FIREBASE_CREDENTIALS_FILE=/cekrir-app-firebase-adminsdk-fbsvc-5b49c57c93.json
       - CEKRIR_MIDTRANS_SERVER_KEY=${CEKRIR_MIDTRANS_SERVER_KEY:?Set CEKRIR_MIDTRANS_SERVER_KEY}
       - CEKRIR_MIDTRANS_ENVIRONMENT=${CEKRIR_MIDTRANS_ENVIRONMENT:-sandbox}
       - CEKRIR_INSTALLATION_PRICE=${CEKRIR_INSTALLATION_PRICE:-100000}
     volumes:
+      - vm_cctv_photos:/var/lib/cekrir/cctv-photos
       - type: bind
         source: ../../cekrir-app-firebase-adminsdk-fbsvc-5b49c57c93.json
         target: /cekrir-app-firebase-adminsdk-fbsvc-5b49c57c93.json
@@ -102,3 +107,4 @@ services:
 
 volumes:
   vm_postgres_data:
+  vm_cctv_photos:

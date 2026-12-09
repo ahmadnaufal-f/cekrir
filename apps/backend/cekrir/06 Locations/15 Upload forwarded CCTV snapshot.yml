@@ -1,0 +1,17 @@
+info:
+  name: Upload forwarded CCTV snapshot
+  type: http
+  seq: 15
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/v1/locations/{{locationId}}/cctv/{{cctvId}}/captures/{{captureId}}"
+  headers:
+    - name: X-Ingest-Key
+      value: "{{ingestKey}}"
+    - name: Content-Type
+      value: image/jpeg
+  body:
+    type: none
+docs:
+  content: Select a JPEG as the binary request body. Set locationId and cctvId to the VM IDs, captureId to a UUID, and ingestKey to the VM ingestion key. Repeating the same UUID and image is safe.
+  type: text/markdown

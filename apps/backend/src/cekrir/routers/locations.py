@@ -1,8 +1,19 @@
+from io import BytesIO
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Path,
+    Request,
+    Response,
+    status,
+)
 from fastapi.responses import FileResponse
+from PIL import Image, UnidentifiedImageError
 from sqlalchemy.orm import Session
 
 from cekrir.cctv_capture import CaptureError, capture_jpeg
@@ -16,6 +27,50 @@ from cekrir.validation.devices import CctvCreate, CctvRead, CctvUpdate
 from cekrir.validation.locations import LocationCreate
 
 router = APIRouter(prefix="/api/v1/locations", tags=["locations"])
+
+
+@router.put(
+    "/{location_id}/cctv/{camera_id}/captures/{capture_id}",
+    dependencies=[Depends(RequirePermission("detections:create", allow_ingest_key=True))],
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}},
+        }
+    },
+)
+async def upload_cctv_snapshot(
+    location_id: UUID, camera_id: UUID, capture_id: UUID, request: Request,
+    session: Session = Depends(get_session),
+):
+    if not getattr(request.state, "ingest_authenticated", False):
+        raise HTTPException(401, "Ingestion key required")
+    if request.headers.get("content-type", "").split(";")[0].lower() != "image/jpeg":
+        raise HTTPException(415, "Content-Type must be image/jpeg")
+    try:
+        devices._cctv_at_location(session, location_id, camera_id)
+    except devices.DeviceNotFound as exc:
+        raise HTTPException(404, "CCTV camera not found at this location") from exc
+    image_bytes = bytearray()
+    async for chunk in request.stream():
+        if len(image_bytes) + len(chunk) > 5 * 1024 * 1024:
+            raise HTTPException(413, "JPEG exceeds 5 MiB")
+        image_bytes.extend(chunk)
+    try:
+        with Image.open(BytesIO(image_bytes)) as image:
+            if image.format != "JPEG":
+                raise ValueError("Not a JPEG")
+            image.verify()
+    except (ValueError, OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "Invalid JPEG image") from exc
+    path = esp_cctv_capture.snapshot_path(
+        request.app.state.settings.cctv_photo_dir, location_id, camera_id, capture_id
+    )
+    try:
+        created = esp_cctv_capture.save_snapshot(path, bytes(image_bytes))
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {"capture_id": str(capture_id), "created": created}
 
 
 @router.get(
@@ -130,6 +185,7 @@ def capture_cctv(
     location_id: UUID,
     camera_id: UUID,
     request: Request,
+    background_tasks: BackgroundTasks,
     admin_id: UUID = Depends(get_user_id),
     session: Session = Depends(get_session),
 ):
@@ -151,7 +207,19 @@ def capture_cctv(
         jpeg = capture_jpeg(stream_url, username, password)
     except CaptureError as exc:
         raise HTTPException(502, str(exc)) from exc
-    return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+    headers = {"Cache-Control": "private, no-store"}
+    settings = request.app.state.settings
+    if camera_id in settings.cctv_forward_targets:
+        capture_id = uuid4()
+        path = esp_cctv_capture.snapshot_path(
+            settings.cctv_photo_dir, location_id, camera_id, capture_id
+        )
+        esp_cctv_capture.save_snapshot(path, jpeg)
+        background_tasks.add_task(
+            esp_cctv_capture.forward_snapshot, settings, camera_id, capture_id, jpeg
+        )
+        headers["X-Capture-Id"] = str(capture_id)
+    return Response(jpeg, media_type="image/jpeg", headers=headers)
 
 
 @router.patch(

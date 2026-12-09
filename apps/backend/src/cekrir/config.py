@@ -4,10 +4,15 @@ from secrets import token_urlsafe
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, HttpUrl, SecretStr, field_validator, model_validator
+from pydantic import BaseModel, Field, HttpUrl, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from cekrir.validation.devices import TuyaDeviceId
+
+
+class CctvForwardTarget(BaseModel):
+    location_id: UUID
+    camera_id: UUID
 
 
 class Settings(BaseSettings):
@@ -69,6 +74,9 @@ class Settings(BaseSettings):
     cctv_username: str | None = None
     cctv_password: SecretStr | None = None
     cctv_photo_dir: Path = Path(__file__).resolve().parents[4] / "data" / "cctv-photos"
+    cctv_forward_base_url: HttpUrl | None = None
+    cctv_forward_ingest_key: SecretStr | None = None
+    cctv_forward_targets: dict[UUID, CctvForwardTarget] = Field(default_factory=dict)
     tuya_api_key: SecretStr | None = Field(default=None, validation_alias="TUYA_API_KEY")
     tuya_api_endpoint: HttpUrl | None = Field(default=None, validation_alias="TUYA_API_ENDPOINT")
     tuya_cctv_device_id: TuyaDeviceId | None = Field(
@@ -99,6 +107,22 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_provider(self) -> "Settings":
+        if self.cctv_forward_targets and (
+            not self.cctv_forward_base_url or not self.cctv_forward_ingest_key
+            or not self.cctv_forward_ingest_key.get_secret_value()
+        ):
+            raise ValueError("CCTV forwarding requires a VM URL and ingestion key")
+        if self.cctv_forward_base_url and (
+            self.cctv_forward_base_url.scheme != "https"
+            or self.cctv_forward_base_url.path not in (None, "/")
+            or self.cctv_forward_base_url.query
+            or self.cctv_forward_base_url.fragment
+            or self.cctv_forward_base_url.username
+            or self.cctv_forward_base_url.password
+        ):
+            raise ValueError(
+                "CCTV forwarding requires an HTTPS VM origin without credentials or path"
+            )
         if self.staging_allow_unauthenticated_esp and self.environment != "staging":
             raise ValueError("Unauthenticated ESP uploads are allowed only in staging")
         if self.tracking_provider == "http" and self.tracking_api_url is None:
