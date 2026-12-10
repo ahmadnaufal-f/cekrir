@@ -318,16 +318,6 @@ onUnmounted(() => {
             >
               Saya sudah bayar
             </button>
-            <a
-              v-if="order.checkout_url"
-              class="installation-order__button installation-order__button--link"
-              :href="order.checkout_url"
-              :target="checkoutTarget"
-              rel="noopener noreferrer"
-            >
-              Lanjutkan ke pembayaran
-              <AppIcon name="external" />
-            </a>
           </template>
           <p v-if="error" class="installation-order__error" role="alert">
             {{ error }}
@@ -1018,13 +1008,16 @@ onUnmounted(() => {
 .installation-order__payment-code {
   display: grid;
   width: min(100%, 212px);
-  aspect-ratio: 1;
   place-items: center;
   margin-inline: auto;
   overflow: hidden;
   border: 1px solid var(--order-line);
   border-radius: 12px;
   background: #fff;
+}
+
+.installation-order__payment-code:not(:has(> img)) {
+  aspect-ratio: 1;
 }
 
 .installation-order__payment-code img {
