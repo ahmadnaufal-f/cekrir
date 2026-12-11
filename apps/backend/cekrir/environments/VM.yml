@@ -3,6 +3,11 @@ variables:
     value: "https://api.cekrir.bakuretsumagic.my.id"
   - name: email
     value: ""
+  - name: memberEmail
+    value: ""
+  - name: memberPassword
+    value: ""
+    secret: true
   - name: password
     value: ""
     secret: true
@@ -42,6 +47,20 @@ variables:
   - name: courier
     value: "spx"
   - name: phoneLastFive
+    value: ""
+    secret: true
+  - name: tuyaClientId
+    value: ""
+    secret: true
+  - name: tuyaClientSecret
+    value: ""
+    secret: true
+  - name: tuyaAccessToken
+    value: ""
+    secret: true
+  - name: tuyaDeviceId
+    value: ""
+  - name: midtransServerKey
     value: ""
     secret: true
   - name: paymentId

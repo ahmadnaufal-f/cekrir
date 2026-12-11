@@ -1,5 +1,5 @@
 info:
-  name: Create installation order via quote compatibility
+  name: Create installation quote
   type: http
   seq: 16
 http:
@@ -24,5 +24,5 @@ http:
         }
       }
 docs:
-  content: This request creates or reuses a pending installation order. Its response id is the order id; send it as quote_id to the installation order endpoint to start payment. There is no quote table.
+  content: Use the location admin's access token and a location they own. The backend currently returns 503 Installation checkout is not available and does not create a quote. The address is sample data.
   type: text/markdown

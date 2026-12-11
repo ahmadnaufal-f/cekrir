@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
 from cekrir.config import Settings
-from cekrir.db.model import Role, User
+from cekrir.db.model import CameraDevice, CctvCamera, EspDevice, Location, Role, User
 from cekrir.db.session import build_engine, build_session_factory, get_session
 from cekrir.middleware import RolePermissionMiddleware
 from cekrir.routers.auth import router
@@ -138,6 +138,44 @@ def test_register_response_has_unassigned_location_and_device():
     assert response.status_code == 201
     assert response.json()["location_id"] is None
     assert response.json()["esp_device_id"] is None
+
+
+def test_new_signup_verification_and_login_create_empty_owned_location(client, database_url):
+    email = f"signup-{uuid4()}@example.test"
+    credentials = {"email": email, "password": "securepassword123"}
+    with (
+        patch("cekrir.services.accounts.require_email_configuration"),
+        patch("cekrir.services.accounts.send_verification_email") as verification_email,
+        patch("cekrir.services.accounts.send_email"),
+    ):
+        registered = client.post(
+            "/api/v1/auth/register", json={**credentials, "full_name": "New account"}
+        )
+        assert registered.status_code == 201
+        assert registered.json()["location_id"] is None
+        assert registered.json()["esp_device_id"] is None
+        token = verification_email.call_args.args[2]
+        assert client.post("/api/v1/auth/verify-email", json={"token": token}).status_code == 200
+
+    first = client.post("/api/v1/auth/login", json=credentials)
+    second = client.post("/api/v1/auth/login", json=credentials)
+    assert first.status_code == second.status_code == 200
+    result = first.json()
+    assert result["user"]["role"] == "admin"
+    assert result["location_id"] is not None
+    assert result["esp_device_id"] is None
+    assert second.json()["location_id"] == result["location_id"]
+    assert second.json()["esp_device_id"] is None
+
+    with client.app.state.session_factory() as session:
+        user = session.scalar(select(User).where(User.email == email))
+        locations = session.scalars(select(Location).where(Location.admin_user_id == user.id)).all()
+        assert len(locations) == 1
+        location = locations[0]
+        assert str(location.id) == result["location_id"]
+        assert location.personal is True
+        for model in (EspDevice, CameraDevice, CctvCamera):
+            assert session.scalar(select(model).where(model.location_id == location.id)) is None
 
 
 def test_unverified_inactive_user_can_request_another_verification_email():

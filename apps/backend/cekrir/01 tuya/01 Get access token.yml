@@ -1,0 +1,75 @@
+info:
+  name: Get access token
+  type: http
+  seq: 1
+http:
+  method: GET
+  url: "https://openapi-sg.iotbing.com/v1.0/token?grant_type=1"
+  headers:
+    - name: client_id
+      value: "{{tuyaClientId}}"
+    - name: sign
+      value: "{{tuyaSign}}"
+    - name: t
+      value: "{{tuyaTimestamp}}"
+    - name: sign_method
+      value: HMAC-SHA256
+  auth:
+    type: none
+  body:
+    type: none
+settings:
+  followRedirects: false
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // These requests have no body. Do not add a body without updating the signature.
+        const CryptoJS = require('crypto-js');
+        // Bruno variables may be stored at request, folder, environment, or collection scope.
+        const value = (name) => {
+          for (const getter of ['getVar', 'getRequestVar', 'getFolderVar', 'getEnvVar', 'getCollectionVar']) {
+            if (typeof bru[getter] !== 'function') continue;
+            const result = bru[getter](name);
+            if (typeof result === 'string' && result.trim()) return result;
+          }
+          const result = bru.interpolate('{{' + name + '}}');
+          return typeof result === 'string' && result.trim() && !result.includes('{{') ? result : '';
+        };
+        const clientId = value('tuyaClientId');
+        const secret = value('tuyaClientSecret');
+        const url = bru.interpolate(req.getUrl());
+        const method = req.getMethod().toUpperCase();
+        const base = 'https://openapi-sg.iotbing.com';
+        if (!clientId || !secret) {
+          throw new Error('Add tuyaClientId and tuyaClientSecret in Bruno variables, and select the VM environment.');
+        }
+        if (!url.startsWith(base + '/')) {
+          throw new Error('Only the Singapore Tuya endpoint is allowed in this collection.');
+        }
+        const path = url.slice(base.length);
+        const isToken = method === 'GET' && path === '/v1.0/token?grant_type=1';
+        const isDetails = method === 'GET' && /^\/v2\.0\/cloud\/thing\/[A-Za-z0-9_-]+$/.test(path);
+        const isCapture = method === 'POST' && /^\/v1\.0\/cameras\/[A-Za-z0-9_-]+\/actions\/capture$/.test(path);
+        if (!isToken && !isDetails && !isCapture) {
+          throw new Error('Unexpected URL or method; check tuyaDeviceId and do not change the request path.');
+        }
+        const token = isToken ? '' : value('tuyaAccessToken');
+        if (!isToken && !token) {
+          throw new Error('Run Get Access Token and copy result.access_token into tuyaAccessToken.');
+        }
+        const timestamp = Date.now().toString();
+        const contentHash = CryptoJS.SHA256('').toString();
+        const stringToSign = [method, contentHash, '', path].join('\n');
+        const signature = CryptoJS.HmacSHA256(clientId + token + timestamp + stringToSign, secret)
+          .toString().toUpperCase();
+        bru.setVar('tuyaTimestamp', timestamp);
+        bru.setVar('tuyaSign', signature);
+        req.setHeader('client_id', clientId);
+        req.setHeader('t', timestamp);
+        req.setHeader('sign_method', 'HMAC-SHA256');
+        req.setHeader('sign', signature);
+        if (!isToken) req.setHeader('access_token', token);
+docs:
+  content: Send this first. Copy result.access_token into the secret tuyaAccessToken variable in the Singapore environment. Run it again when the token expires.
+  type: text/markdown

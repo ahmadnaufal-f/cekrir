@@ -10,6 +10,11 @@ http:
     - name: Authorization
       value: Bearer {{accessToken}}
 
+runtime:
+  variables:
+    - name: locationId
+      value: 73a42b79-27e6-4042-92c8-4f5c6e2e0f73
+
 settings:
   encodeUrl: true
   timeout: 0

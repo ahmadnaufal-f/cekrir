@@ -11,6 +11,9 @@ http:
       value: Bearer {{accessToken}}
 
 runtime:
+  variables:
+    - name: locationId
+      value: 56df6441-fa9d-4259-a6c7-20fde69aa12f
   scripts:
     - type: tests
       code: |-

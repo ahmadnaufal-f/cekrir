@@ -24,5 +24,5 @@ runtime:
           expect(res.body).to.have.property("status");
         });
 docs:
-  content: Set orderId to a new unique value and edit gross_amount in IDR before sending. Optionally add installation_order_id as a UUID to link a pending installation order; the amount must match its quote. Use Get bordered QR or Get standard QR afterwards. If the request fails, check status with the same order ID before creating another charge.
+  content: Set orderId to a new unique value and edit gross_amount in IDR before sending. This creates a QRIS charge; use Get QR image afterwards. If the request fails, check status with the same order ID before creating another charge.
   type: text/markdown
