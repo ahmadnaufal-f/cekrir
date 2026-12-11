@@ -1,0 +1,25 @@
+info:
+  name: Provider not configured
+  type: http
+  seq: 7
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/tracking/binderbyte"
+  headers:
+    - name: Authorization
+      value: "Bearer {{accessToken}}"
+  body:
+    type: json
+    data: |-
+      {"resi_number": "TEST123", "courier": "spx"}
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Unconfigured provider returns 503", function () {
+          expect(res.status).to.equal(503);
+          expect(res.body.detail).to.equal("BinderByte is not configured");
+        });
+docs:
+  content: Only run against a test backend without CEKRIR_BINDERBYTE_API_KEY configured. An invalid tracking number against a configured server does not test this case.
+  type: text/markdown

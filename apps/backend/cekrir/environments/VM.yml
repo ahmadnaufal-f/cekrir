@@ -37,6 +37,13 @@ variables:
     value: ""
   - name: trackingNumber
     value: "TEST123456"
+  - name: resiNumber
+    value: ""
+  - name: courier
+    value: "spx"
+  - name: phoneLastFive
+    value: ""
+    secret: true
   - name: paymentId
     value: ""
   - name: orderId

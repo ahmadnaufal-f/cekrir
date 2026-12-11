@@ -1,0 +1,27 @@
+info:
+  name: Track with courier
+  type: http
+  seq: 8
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/tracking/binderbyte"
+  headers:
+    - name: Authorization
+      value: "Bearer {{accessToken}}"
+  body:
+    type: json
+    data: |-
+      {"resi_number": "{{resiNumber}}", "courier": "{{courier}}"}
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Tracking information is returned", function () {
+          expect(res.status).to.equal(200);
+          expect(res.body.summary).to.be.an("object");
+          expect(res.body.detail).to.be.an("object");
+          expect(res.body.history).to.be.an("array");
+        });
+docs:
+  content: Requires a real tracking number and matching courier. This lookup may consume provider quota.
+  type: text/markdown

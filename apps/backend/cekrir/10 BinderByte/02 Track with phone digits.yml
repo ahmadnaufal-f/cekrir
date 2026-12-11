@@ -1,0 +1,27 @@
+info:
+  name: Track with phone digits
+  type: http
+  seq: 2
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/tracking/binderbyte"
+  headers:
+    - name: Authorization
+      value: "Bearer {{accessToken}}"
+  body:
+    type: json
+    data: |-
+      {"resi_number": "{{resiNumber}}", "courier": "{{courier}}", "phone_last_five": "{{phoneLastFive}}"}
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Tracking information is returned with phone digits", function () {
+          expect(res.status).to.equal(200);
+          expect(res.body.summary).to.be.an("object");
+          expect(res.body.detail).to.be.an("object");
+          expect(res.body.history).to.be.an("array");
+        });
+docs:
+  content: Use a real tracking number, matching courier, and the five relevant phone digits. This lookup may consume provider quota.
+  type: text/markdown
