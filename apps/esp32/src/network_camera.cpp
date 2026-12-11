@@ -41,9 +41,14 @@ constexpr int kBuzzerPin = 47;
 constexpr int kRgbLedPin = 48;
 constexpr uint32_t kSampleIntervalMs = 200;
 constexpr uint32_t kDistanceLogIntervalMs = 1000;
+constexpr uint32_t kFrameConnectTimeoutMs = 60000;
+constexpr uint16_t kFrameIoTimeoutMs = 60000;
+constexpr unsigned long kFrameHandshakeTimeoutSeconds = 30;
 DetectionSequence sequence;
 ProximityPolicy proximity(25.0f, 30.0f, 35.0f);
 camera_fb_t* frame = nullptr;
+unsigned frameUploadAttempts = 0;
+uint32_t lastFrameAttemptEnd = 0;
 bool cameraReady = false;
 bool buzzerOn = false;
 int lightState = -1;
@@ -60,7 +65,12 @@ void unlockSerial() { if (serialLock) xSemaphoreGive(serialLock); }
 class JpegPayloadStream : public Stream {
  public:
   JpegPayloadStream(const uint8_t* data, size_t size) : data_(data), size_(size) {}
-  int available() override { return static_cast<int>(size_ - position_); }
+  int available() override {
+    // HTTPClient uses available() to size each write. Keep JPEG writes at 1 KiB.
+    constexpr size_t kWriteSize = 1024;
+    const size_t remaining = size_ - position_;
+    return static_cast<int>(remaining < kWriteSize ? remaining : kWriteSize);
+  }
   int read() override { return position_ < size_ ? data_[position_++] : -1; }
   int peek() override { return position_ < size_ ? data_[position_] : -1; }
   size_t write(uint8_t) override { return 0; }
@@ -124,27 +134,20 @@ void logHttpResult(const char* label, HTTPClient& http, int status) {
   unlockSerial();
 }
 
-void sendPayloadToListener(camera_fb_t* image) {
+void sendPayloadToListener(const camera_fb_t* image) {
   if (!image) return;
   lockSerial();
   while (Serial.available()) Serial.read();
   Serial.println("CEKRIR_PAYLOAD_READY");
   const uint32_t started = millis();
-  bool requested = false;
   while (millis() - started < 1500) {
     if (Serial.available() && Serial.read() == 'p') {
-      requested = true;
+      Serial.printf("CEKRIR_PAYLOAD_JPEG %u\n", static_cast<unsigned>(image->len));
+      Serial.write(image->buf, image->len);
+      Serial.println("\nCEKRIR_PAYLOAD_END");
       break;
     }
     delay(5);
-  }
-  if (requested) {
-    Serial.printf("CEKRIR_PAYLOAD_JPEG %u\n", static_cast<unsigned>(image->len));
-    Serial.write(image->buf, image->len);
-    Serial.flush();
-    Serial.println("\nCEKRIR_PAYLOAD_END");
-  } else {
-    Serial.println("PC log listener not connected; payload.jpg was not saved.");
   }
   unlockSerial();
 }
@@ -218,6 +221,7 @@ bool startCamera() {
 void releaseFrame() {
   if (frame) esp_camera_fb_return(frame);
   frame = nullptr;
+  frameUploadAttempts = 0;
 }
 
 void sendCctvRequest() {
@@ -263,18 +267,29 @@ void requestCctvCapture(void*) {
   vTaskDelete(nullptr);
 }
 
-void uploadFrame() {
+void uploadFrame(uint32_t now) {
   if (!frame) return;
+  if (frameUploadAttempts && now - lastFrameAttemptEnd < 1500) return;
+  const bool tls = strncmp(network_camera_config::kApiBaseUrl, "https://", 8) == 0;
+  const bool wifiReady = WiFi.status() == WL_CONNECTED;
+  if (!wifiReady || (tls && time(nullptr) < 1700000000)) {
+    static uint32_t lastWaitLog = 0;
+    if (now - lastWaitLog >= 5000) {
+      Serial.printf("JPEG held in RAM. Waiting for %s.\n",
+                    wifiReady ? "HTTPS clock sync (NTP)" : "Wi-Fi");
+      lastWaitLog = now;
+    }
+    return;
+  }
   if (frame->len > 512 * 1024) {
     Serial.println("JPEG exceeds backend limit of 512 KiB; adjust resolution or quality.");
     releaseFrame();
     return;
   }
   String base = network_camera_config::kApiBaseUrl;
-  bool tls = base.startsWith("https://");
-  if (WiFi.status() != WL_CONNECTED || (!tls && (!base.startsWith("http://") ||
+  if ((!tls && (!base.startsWith("http://") ||
       !network_camera_config::kAllowPlainHttp)) ||
-      (tls && (!strlen(network_camera_config::kApiRootCa) || time(nullptr) < 1700000000)) ||
+      (tls && !strlen(network_camera_config::kApiRootCa)) ||
       String(network_camera_config::kDeviceId) == "CHANGE_ME" ||
       !strlen(network_camera_config::kDeviceId)) {
     Serial.println("Cannot upload: check Wi-Fi, device ID, API URL and TLS settings.");
@@ -288,43 +303,60 @@ void uploadFrame() {
   Serial.printf("Image request: POST %s\nContent-Type: image/jpeg\nJPEG payload: %u bytes\nX-Device-Key: %s\n",
                 url.c_str(), static_cast<unsigned>(frame->len),
                 strlen(network_camera_config::kDeviceKey) ? "configured (hidden)" : "not set");
+  // A partial request cannot contain the full JPEG. Retry that case once with
+  // a fresh connection; do not repeat a fully sent request with an unknown reply.
+  constexpr unsigned kMaxUploadAttempts = 2;
+  ++frameUploadAttempts;
+  Serial.printf("Frame upload attempt %u/%u.\n", frameUploadAttempts, kMaxUploadAttempts);
   WiFiClient plain;
   WiFiClientSecure secure;
   HTTPClient http;
   secure.setCACert(network_camera_config::kApiRootCa);
+  // The TLS handshake has its own timeout (120 seconds by default).
+  secure.setHandshakeTimeout(kFrameHandshakeTimeoutSeconds);
   bool started = tls ? http.begin(secure, url) : http.begin(plain, url);
-  if (started) {
-    // The ESP32 TLS client also uses the connection timeout as its write
-    // progress timeout; allow slow links more than five seconds to recover.
-    http.setConnectTimeout(30000);
-    http.setTimeout(30000);
-    http.setReuse(false);
-    http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
-    http.addHeader("Content-Type", "image/jpeg");
-    if (strlen(network_camera_config::kDeviceKey))
-      http.addHeader("X-Device-Key", network_camera_config::kDeviceKey);
-    JpegPayloadStream payload(frame->buf, frame->len);
-    const uint32_t requestStarted = millis();
-    int status = http.sendRequest("POST", &payload, frame->len);
-    Serial.printf("Frame request duration: %lu ms.\n", static_cast<unsigned long>(millis() - requestStarted));
-    logHttpResult("Frame upload", http, status);
-    if (status < 0) {
-      Serial.printf("JPEG bytes read by HTTP client: %u of %u (not confirmed received).\n"
-                    "Wi-Fi status: %d; signal: %d dBm; free heap: %u bytes.\n",
-                    static_cast<unsigned>(payload.consumed()), static_cast<unsigned>(frame->len),
-                    static_cast<int>(WiFi.status()), WiFi.RSSI(),
-                    static_cast<unsigned>(ESP.getFreeHeap()));
-    }
-    if (status < 0 && tls) {
-      char error[160] = {};
-      const int tlsError = secure.lastError(error, sizeof(error));
-      // This library stores the socket descriptor on successful connection and
-      // does not update lastError after a write failure; only negative values
-      // represent connection/handshake errors.
-      if (tlsError < 0) Serial.printf("TLS connection error %d: %s\n", tlsError, error);
-    }
-    http.end();
-  } else Serial.println("Could not start HTTP request.");
+  if (!started) {
+    Serial.println("Could not start HTTP request.");
+    releaseFrame();
+    return;
+  }
+  // The TLS client also uses the connect timeout while waiting for write progress.
+  http.setConnectTimeout(kFrameConnectTimeoutMs);
+  http.setTimeout(kFrameIoTimeoutMs);
+  http.setReuse(false);
+  http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+  http.addHeader("Content-Type", "image/jpeg");
+  if (strlen(network_camera_config::kDeviceKey))
+    http.addHeader("X-Device-Key", network_camera_config::kDeviceKey);
+  JpegPayloadStream payload(frame->buf, frame->len);
+  const uint32_t requestStarted = millis();
+  int status = http.sendRequest("POST", &payload, frame->len);
+  Serial.printf("Frame request duration: %lu ms.\n", static_cast<unsigned long>(millis() - requestStarted));
+  logHttpResult("Frame upload", http, status);
+  if (status < 0) {
+    Serial.printf("JPEG bytes read by HTTP client: %u of %u (not confirmed received).\n"
+                  "Wi-Fi status: %d; signal: %d dBm; free heap: %u bytes.\n",
+                  static_cast<unsigned>(payload.consumed()), static_cast<unsigned>(frame->len),
+                  static_cast<int>(WiFi.status()), WiFi.RSSI(),
+                  static_cast<unsigned>(ESP.getFreeHeap()));
+    if (payload.consumed() == 0)
+      Serial.println("Connection failed before the JPEG upload started; check DNS, TCP and TLS.");
+  }
+  if (status < 0 && tls) {
+    char error[160] = {};
+    const int tlsError = secure.lastError(error, sizeof(error));
+    // This library stores the socket descriptor on successful connection and
+    // does not update lastError after a write failure; only negative values
+    // represent connection/handshake errors.
+    if (tlsError < 0) Serial.printf("TLS connection error %d: %s\n", tlsError, error);
+  }
+  const bool retryable = status < 0 && payload.consumed() < frame->len;
+  http.end();
+  if (retryable && frameUploadAttempts < kMaxUploadAttempts) {
+    Serial.println("JPEG was not fully read by the HTTP client; retrying with a new connection.");
+    lastFrameAttemptEnd = millis();
+    return;
+  }
   releaseFrame();
 }
 }  // namespace
@@ -348,9 +380,6 @@ void setup() {
   WiFi.setSleep(false);
   WiFi.setAutoReconnect(true);
   WiFi.begin(network_camera_config::kWifiSsid, network_camera_config::kWifiPassword);
-  if (String(network_camera_config::kApiBaseUrl).startsWith("https://") ||
-      String(CEKRIR_CCTV_API_BASE_URL).startsWith("https://"))
-    configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
   Serial.println("Ready. Connecting to Wi-Fi.");
 }
 
@@ -358,9 +387,25 @@ void loop() {
   uint32_t now = millis();
   if (WiFi.status() == WL_CONNECTED && !wifiReported) {
     wifiReported = true;
+    if (String(network_camera_config::kApiBaseUrl).startsWith("https://") ||
+        String(CEKRIR_CCTV_API_BASE_URL).startsWith("https://"))
+      configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
     Serial.printf("Wi-Fi connected: SSID=%s IP=%s gateway=%s signal=%d dBm\n",
                   WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
                   WiFi.gatewayIP().toString().c_str(), WiFi.RSSI());
+    Serial.printf("DNS server: %s\n", WiFi.dnsIP().toString().c_str());
+    String apiHost = network_camera_config::kApiBaseUrl;
+    const int schemeEnd = apiHost.indexOf("://");
+    if (schemeEnd >= 0) apiHost.remove(0, schemeEnd + 3);
+    const int pathStart = apiHost.indexOf('/');
+    if (pathStart >= 0) apiHost.remove(pathStart);
+    const int portStart = apiHost.indexOf(':');
+    if (portStart >= 0) apiHost.remove(portStart);
+    IPAddress apiIp;
+    if (WiFi.hostByName(apiHost.c_str(), apiIp) == 1)
+      Serial.printf("API DNS lookup: %s -> %s\n", apiHost.c_str(), apiIp.toString().c_str());
+    else
+      Serial.printf("API DNS lookup failed: %s\n", apiHost.c_str());
   } else if (WiFi.status() != WL_CONNECTED && wifiReported) {
     wifiReported = false;
     Serial.println("Wi-Fi disconnected.");
@@ -370,7 +415,6 @@ void loop() {
       setBuzzer(false);
       setLight(0);
       sendPayloadToListener(frame);
-      uploadFrame();
     } else {
       setLight(sequence.green(now) ? 2 : sequence.red(now) ? 1 : 3);
       setBuzzer(sequence.beep(now));
@@ -382,6 +426,11 @@ void loop() {
     lastWifiAttempt = now;
     WiFi.reconnect();
     Serial.println("Reconnecting to Wi-Fi.");
+  }
+  if (frame) {
+    uploadFrame(now);
+    delay(20);
+    return;
   }
   if (now - lastSample >= kSampleIntervalMs) {
     lastSample = now;

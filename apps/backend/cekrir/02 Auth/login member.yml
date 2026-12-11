@@ -1,0 +1,31 @@
+info:
+  name: login member
+  type: http
+  seq: 11
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{memberEmail}}",
+        "password": "{{memberPassword}}"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200 && typeof res.body?.access_token === "string" && res.body.access_token) {
+          bru.setCollectionVar("accessToken", res.body.access_token);
+          bru.setVar("accessToken", res.body.access_token);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

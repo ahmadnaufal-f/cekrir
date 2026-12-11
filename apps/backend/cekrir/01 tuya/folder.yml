@@ -1,0 +1,14 @@
+info:
+  name: 01 tuya
+  type: folder
+
+request:
+  variables:
+    - name: tuyaClientId
+      value: ""
+    - name: tuyaClientSecret
+      value: ""
+    - name: tuyaDeviceId
+      value: a3f812589c70285599r4vu
+    - name: tuyaAccessToken
+      value: ""

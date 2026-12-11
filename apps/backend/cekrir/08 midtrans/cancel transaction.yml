@@ -1,0 +1,18 @@
+info:
+  name: cancel transaction
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: https://api.sandbox.midtrans.com/v2/TEST-ORDER-001/cancel
+  auth:
+    type: basic
+    username: "{{midtransServerKey}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
