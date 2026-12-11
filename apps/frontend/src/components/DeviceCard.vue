@@ -86,6 +86,7 @@ const headingId = `device-card-${useId()}`
 }
 .device-card__image {
   grid-row: 1 / span 4;
+  align-self: start;
   width: 64px;
   height: 64px;
   object-fit: contain;

@@ -937,7 +937,7 @@ onUnmounted(() => {
 
   .shipments-home {
     --shipment-actions-bottom: calc(
-      clamp(64px, 9dvh, 92px) + env(safe-area-inset-bottom, 0px)
+      clamp(32px, 5dvh, 92px) + env(safe-area-inset-bottom, 0px)
     );
   }
 

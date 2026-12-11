@@ -120,8 +120,7 @@ onUnmounted(resetTest)
       {{ preferenceMessage }}
     </p>
 
-    <details class="shipment-notification-settings__test">
-      <summary>Tes notifikasi</summary>
+    <div class="shipment-notification-settings__test">
       <button
         type="button"
         class="button button--quiet"
@@ -138,14 +137,14 @@ onUnmounted(resetTest)
         Aktifkan notifikasi paket untuk menjalankan tes.
       </p>
       <p v-else class="supporting" role="status">{{ testMessage }}</p>
-    </details>
+    </div>
   </section>
 </template>
 
 <style scoped>
 .shipment-notification-settings {
   display: grid;
-  padding-block: 10px 8px;
+  padding-block: 20px 8px;
 }
 
 .shipment-notification-settings__row {
@@ -230,14 +229,8 @@ onUnmounted(resetTest)
   line-height: 1.4;
 }
 
-.shipment-notification-settings__test summary {
-  min-height: 44px;
-  padding-block: 10px;
-  cursor: pointer;
-}
-
-.shipment-notification-settings__test summary::marker {
-  color: #77847c;
+.shipment-notification-settings__test button {
+  margin-block-start: 8px;
 }
 
 .shipment-notification-settings__test p {

@@ -459,7 +459,7 @@ onUnmounted(() => {
                 <DeviceCard
                   :id="camera.id"
                   :name="camera.name"
-                  camera-icon
+                  :image="cameraArt"
                   compact
                   :description="
                     camera.configurationState === 'configured'
@@ -774,7 +774,9 @@ onUnmounted(() => {
   position: fixed;
   z-index: 4;
   right: max(24px, calc((100vw - 520px) / 2));
-  bottom: 88px;
+  bottom: calc(
+      clamp(32px, 5dvh, 92px) + env(safe-area-inset-bottom, 0px)
+    );
   display: grid;
   width: 60px;
   height: 60px;
