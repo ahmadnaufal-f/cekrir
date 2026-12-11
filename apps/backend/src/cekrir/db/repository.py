@@ -62,6 +62,10 @@ def detection_location_id(session: Session, source_id: str) -> UUID | None:
     return session.scalar(select(CctvCamera.location_id).where(CctvCamera.id == camera_id))
 
 
+class AmbiguousShipmentDetection(Exception):
+    pass
+
+
 class ShipmentRepository:
     def __init__(self, session: Session):
         self.session = session
@@ -88,6 +92,18 @@ class ShipmentRepository:
     def find_shipment(
         self, payload: ResiInput | DetectionInput, location_id: UUID | None = None
     ) -> Shipment | None:
+        if isinstance(payload, DetectionInput) and payload.courier is None:
+            matches = self.session.scalars(
+                select(Shipment)
+                .where(
+                    Shipment.resi_number == payload.resi_number,
+                    Shipment.location_id == location_id,
+                )
+                .limit(2)
+            ).all()
+            if len(matches) > 1:
+                raise AmbiguousShipmentDetection("Multiple shipments match; specify the courier")
+            return matches[0] if matches else None
         return self.session.scalar(
             select(Shipment).where(
                 Shipment.courier == payload.courier,
@@ -151,6 +167,7 @@ class ShipmentRepository:
             shipment.last_detected_at = datetime.now(UTC)
             if shipment.status != ShipmentStatus.DELIVERED or first_detection:
                 shipment.status = ShipmentStatus.DELIVERED
+                shipment.summary = "Package detected at location"
                 notification = self._notify(shipment, "Package arrived", arrived=True)
         return ShipmentRead.model_validate(shipment), (
             NotificationRead.model_validate(notification) if notification else None
@@ -220,6 +237,7 @@ class ShipmentRepository:
                     existing.last_detected_at = datetime.now(UTC)
                     if existing.status != ShipmentStatus.DELIVERED or first_detection:
                         existing.status = ShipmentStatus.DELIVERED
+                        existing.summary = "Package detected at location"
                         created_notification = self._notify(
                             existing, "Package arrived", arrived=True
                         )
