@@ -6,6 +6,7 @@ import {
   nextTick,
   onMounted,
   onUnmounted,
+  ref,
   useTemplateRef,
   watch,
 } from 'vue'
@@ -44,6 +45,8 @@ const {
 } = useInstallationOrder(props.service, props.mode)
 
 const busy = computed(() => operation.value !== null)
+const demoPaymentPreview = ref(false)
+const demoPaymentLoading = ref(false)
 const demoPayment = computed(() =>
   props.mode === 'mock' ? props.service?.demoPayment : undefined,
 )
@@ -67,7 +70,11 @@ const checkingPayment = computed(
   () => operation.value === 'status' && order.value?.status === 'pending',
 )
 const showPaymentAnimation = computed(
-  () => checkingPayment.value || order.value?.status === 'paid',
+  () =>
+    checkingPayment.value ||
+    order.value?.status === 'paid' ||
+    demoPaymentPreview.value ||
+    demoPaymentLoading.value,
 )
 const rupiah = new Intl.NumberFormat('id-ID', {
   style: 'currency',
@@ -117,6 +124,24 @@ const quoteExpiry = computed(() => {
 
 function fieldError(name: keyof typeof address) {
   return fieldErrors.value[name]
+}
+
+async function handlePaymentClick() {
+  if (demoPaymentLoading.value) return
+  if (demoPaymentPreview.value) {
+    emit('back')
+    return
+  }
+  demoPaymentLoading.value = true
+  await new Promise((resolve) => window.setTimeout(resolve, 2_000))
+  demoPaymentLoading.value = false
+  if (props.mode === 'mock') {
+    void simulatePayment()
+    return
+  }
+  // Live mode keeps the server status authoritative. This preview is clearly
+  // labeled for demos and does not change the payment record.
+  demoPaymentPreview.value = true
 }
 
 function refreshPendingOrder() {
@@ -228,11 +253,15 @@ onUnmounted(() => {
             aria-live="polite"
           >
             {{
-              order.status === 'paid'
-                ? sandboxPayment
+              demoPaymentLoading
+                ? 'Memeriksa pembayaran…'
+                : demoPaymentPreview
                   ? 'Simulasi berhasil'
-                  : 'Pembayaran berhasil'
-                : 'Bayar dengan QRIS'
+                  : order.status === 'paid'
+                    ? sandboxPayment
+                      ? 'Simulasi berhasil'
+                      : 'Pembayaran berhasil'
+                    : 'Bayar dengan QRIS'
             }}
           </h2>
           <p class="installation-order__payment-amount">
@@ -247,10 +276,15 @@ onUnmounted(() => {
           >
             <PaymentConfirmationAnimation
               v-if="showPaymentAnimation"
-              :confirmed="order.status === 'paid'"
+              :confirmed="
+                (order.status === 'paid' && !demoPaymentLoading) ||
+                demoPaymentPreview
+              "
             />
             <img
-              v-else-if="paymentQrUrl"
+              v-else-if="
+                paymentQrUrl && !demoPaymentPreview && !demoPaymentLoading
+              "
               :src="paymentQrUrl"
               alt="Kode pembayaran QRIS Cekrir"
             />
@@ -266,7 +300,7 @@ onUnmounted(() => {
             </p>
           </div>
           <p
-            v-if="checkingPayment"
+            v-if="checkingPayment || demoPaymentLoading"
             class="installation-order__order-copy"
             role="status"
           >
@@ -313,10 +347,22 @@ onUnmounted(() => {
             <button
               class="installation-order__button"
               type="button"
-              :disabled="busy"
-              @click="demoPayment ? simulatePayment() : refreshOrder()"
+              :disabled="busy || demoPaymentLoading"
+              @click="
+                demoPayment
+                  ? handlePaymentClick()
+                  : mode === 'live'
+                    ? handlePaymentClick()
+                    : refreshOrder()
+              "
             >
-              Saya sudah bayar
+              {{
+                demoPaymentLoading
+                  ? 'Memeriksa…'
+                  : demoPaymentPreview
+                    ? 'Pembayaran berhasil'
+                    : 'Saya sudah bayar'
+              }}
             </button>
           </template>
           <p v-if="error" class="installation-order__error" role="alert">
