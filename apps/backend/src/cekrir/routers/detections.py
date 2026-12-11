@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from cekrir.config import Settings
+from cekrir.db.repository import AmbiguousShipmentDetection
 from cekrir.db.session import get_session
 from cekrir.dependencies import get_detection_settings, get_provider, get_publisher
 from cekrir.middleware import RequirePermission
@@ -101,6 +102,8 @@ async def ingest_device_frame(
         return result
     except InvalidCameraFrame as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except AmbiguousShipmentDetection as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post(
@@ -117,7 +120,10 @@ def ingest_detection(
     publisher: NotificationPublisher = Depends(get_publisher),
     settings: Settings | None = Depends(get_detection_settings),
 ):
-    result = detections.ingest_detection(session, payload, provider, publisher, settings)
+    try:
+        result = detections.ingest_detection(session, payload, provider, publisher, settings)
+    except AmbiguousShipmentDetection as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if schedule_photo(
         session, result.shipment.id, request, background_tasks, source_id=payload.camera_id
     ):
@@ -162,3 +168,5 @@ async def ingest_camera_frame(
         return result
     except InvalidCameraFrame as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except AmbiguousShipmentDetection as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
