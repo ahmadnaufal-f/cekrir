@@ -1,0 +1,20 @@
+info:
+  name: Require authentication
+  type: http
+  seq: 6
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/tracking/binderbyte"
+  auth:
+    type: none
+  body:
+    type: json
+    data: |-
+      {"resi_number": "TEST123", "courier": "spx"}
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("Unauthenticated requests are rejected", function () {
+          expect(res.status).to.equal(401);
+        });
