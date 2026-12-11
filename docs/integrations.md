@@ -4,9 +4,11 @@
 
 `TrackingProvider` in `apps/backend/src/cekrir/services/tracking.py` is the integration boundary. Its `lookup(resi_number, courier)` method returns a validated `TrackingSnapshot`.
 
-The default `demo` adapter is an offline fixture. It returns `in_transit` for every valid input and is labeled in the dashboard. It cannot verify whether a real resi exists.
+The default `binderbyte` adapter uses `CEKRIR_BINDERBYTE_API_KEY` for shipment creation and refresh. Set `CEKRIR_TRACKING_PROVIDER=binderbyte` in the backend environment if it currently selects another provider, then recreate the API process or container. Missing keys and provider failures return 502 without replacing saved tracking data. BinderByte requests can consume quota. The refresh endpoint does not currently accept the optional phone digits required by some couriers; use `/tracking/binderbyte` for those lookups.
 
-The `http` adapter makes a real request to a **normalized gateway that you operate**. This contract does not assume that a public courier API already supports this payload. Once you select a public API, either implement a provider class for it or translate that API in your gateway.
+The `demo` adapter is an explicit offline fixture. It returns `in_transit` for every valid input and cannot verify whether a real resi exists.
+
+The `http` adapter makes a real request to a **normalized gateway that you operate**.
 
 Set in `apps/backend/.env`:
 

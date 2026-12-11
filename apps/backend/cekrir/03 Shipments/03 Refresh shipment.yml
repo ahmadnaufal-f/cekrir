@@ -1,5 +1,5 @@
 info:
-  name: "Refresh shipment"
+  name: Refresh shipment
   type: http
   seq: 12
 
@@ -8,5 +8,16 @@ http:
   url: "{{baseUrl}}/api/v1/shipments/{{shipmentId}}/refresh"
   headers:
     - name: Authorization
-      value: "Bearer {{accessToken}}"
+      value: Bearer {{accessToken}}
 
+runtime:
+  variables:
+    - name: shipmentId
+      value: 23701b2b-06a7-419c-b53c-56575529d31f
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

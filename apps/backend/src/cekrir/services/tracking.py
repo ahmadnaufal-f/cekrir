@@ -6,6 +6,8 @@ from pydantic import ValidationError
 
 from cekrir.config import Settings
 from cekrir.schemas import TrackingEvent, TrackingSnapshot
+from cekrir.services import binderbyte
+from cekrir.validation.tracking import BinderByteInput
 
 
 class TrackingUnavailable(Exception):
@@ -35,6 +37,59 @@ class DemoTrackingProvider:
                 )
             ],
         )
+
+
+class BinderByteTrackingProvider:
+    """Adapt BinderByte tracking to the persisted shipment contract."""
+
+    name = "binderbyte"
+
+    def __init__(self, settings: Settings):
+        self.settings = settings
+
+    def lookup(self, resi_number: str, courier: str) -> TrackingSnapshot:
+        try:
+            data = binderbyte.check_tracking(
+                self.settings, BinderByteInput(resi_number=resi_number, courier=courier)
+            )
+            status = data["summary"].get("status")
+            if not isinstance(status, str) or not status.strip():
+                raise ValueError("Missing tracking status")
+            normalized = status.strip().upper().replace("_", " ")
+            statuses = {
+                "DELIVERED": "delivered",
+                "ON PROCESS": "in_transit",
+                "ON TRANSIT": "in_transit",
+                "IN TRANSIT": "in_transit",
+                "PENDING": "pending",
+                "EXCEPTION": "exception",
+                "FAILED": "exception",
+                "RETURNED": "exception",
+            }
+            if normalized not in statuses:
+                raise ValueError("Unknown tracking status")
+            history = []
+            for item in data["history"]:
+                if len(history) == 100:
+                    break
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    date = datetime.fromisoformat(item["date"])
+                    description = item["desc"]
+                    if not isinstance(description, str) or not description.strip():
+                        continue
+                    location = item.get("location")
+                    history.append(TrackingEvent(
+                        occurred_at=date,
+                        description=description.strip()[:1000],
+                        location=location[:200] if isinstance(location, str) else None,
+                    ))
+                except (KeyError, TypeError, ValueError, ValidationError):
+                    continue
+            return TrackingSnapshot(status=statuses[normalized], summary=status.strip()[:1000], history=history)
+        except (binderbyte.BinderByteUnavailable, ValueError, TypeError, ValidationError) as exc:
+            raise TrackingUnavailable("Tracking provider is temporarily unavailable") from exc
 
 
 class HttpTrackingProvider:
@@ -67,6 +122,8 @@ class HttpTrackingProvider:
 
 
 def build_tracking_provider(settings: Settings) -> TrackingProvider:
+    if settings.tracking_provider == "binderbyte":
+        return BinderByteTrackingProvider(settings)
     if settings.tracking_provider == "http":
         return HttpTrackingProvider(settings)
     return DemoTrackingProvider()

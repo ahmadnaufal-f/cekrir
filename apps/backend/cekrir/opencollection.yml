@@ -19,7 +19,7 @@ request:
     - name: baseUrl
       value: https://api.cekrir.bakuretsumagic.my.id
     - name: accessToken
-      value: ""
+      value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0NjRjNjJlYy0xZThlLTRlOGMtYmI2Ny01NjY0NDM2NDE1ZDAiLCJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiZnVsbF9uYW1lIjoiQWRtaW4iLCJyb2xlIjoiYWRtaW4iLCJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiaXNzIjoiY2VrcmlyLWFwaSIsImlhdCI6MTc5NzAxNzYzNSwiZXhwIjoxNzk3MDE4NTM1fQ.DG3NMAqgphFtm_dOTXdaLWwDiqFf3jbXvPk8ZZea0_o
 bundled: false
 extensions:
   bruno:

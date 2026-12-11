@@ -77,6 +77,7 @@ def client(provider, database_url):
         _env_file=None,
         DATABASE_URL=database_url,
         ingest_api_key="test-key",
+        tracking_provider="demo",
         bootstrap_admin_email=email,
         bootstrap_admin_password="a long test password",
     )

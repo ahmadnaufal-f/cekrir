@@ -5,7 +5,57 @@ import pytest
 from pydantic import ValidationError
 
 from cekrir.config import Settings
-from cekrir.services.tracking import HttpTrackingProvider, TrackingUnavailable
+from cekrir.services.binderbyte import BinderByteUnavailable
+from cekrir.services.tracking import (
+    BinderByteTrackingProvider,
+    HttpTrackingProvider,
+    TrackingUnavailable,
+    build_tracking_provider,
+)
+
+
+def test_binderbyte_is_default_and_maps_real_tracking_data():
+    settings = Settings(_env_file=None, binderbyte_api_key="test-key")
+    provider = build_tracking_provider(settings)
+    assert isinstance(provider, BinderByteTrackingProvider)
+    data = {
+        "summary": {"status": "ON PROCESS"},
+        "history": [
+            {"date": "2026-12-01 10:00:00", "desc": "At sorting hub", "location": "Jakarta"},
+            {"date": "invalid", "desc": "Invalid date"},
+        ],
+    }
+    with patch("cekrir.services.tracking.binderbyte.check_tracking", return_value=data) as lookup:
+        snapshot = provider.lookup("SPX12345", "spx")
+    assert snapshot.status == "in_transit"
+    assert snapshot.summary == "ON PROCESS"
+    assert len(snapshot.history) == 1
+    assert snapshot.history[0].description == "At sorting hub"
+    assert lookup.call_args.args[1].resi_number == "SPX12345"
+    assert lookup.call_args.args[1].courier == "spx"
+
+
+@pytest.mark.parametrize("status,expected", [
+    ("DELIVERED", "delivered"), ("PENDING", "pending"), ("RETURNED", "exception"),
+])
+def test_binderbyte_status_mapping(status, expected):
+    provider = BinderByteTrackingProvider(Settings(_env_file=None))
+    with patch("cekrir.services.tracking.binderbyte.check_tracking", return_value={
+        "summary": {"status": status}, "history": [],
+    }):
+        assert provider.lookup("SPX12345", "spx").status == expected
+
+
+def test_binderbyte_errors_and_unknown_status_are_sanitized():
+    provider = BinderByteTrackingProvider(Settings(_env_file=None))
+    with patch("cekrir.services.tracking.binderbyte.check_tracking", side_effect=BinderByteUnavailable("secret")):
+        with pytest.raises(TrackingUnavailable, match="temporarily unavailable"):
+            provider.lookup("SPX12345", "spx")
+    with patch("cekrir.services.tracking.binderbyte.check_tracking", return_value={
+        "summary": {"status": "unknown"}, "history": [],
+    }):
+        with pytest.raises(TrackingUnavailable, match="temporarily unavailable"):
+            provider.lookup("SPX12345", "spx")
 
 
 def test_http_provider_uses_configured_gateway_and_normalizes_response():

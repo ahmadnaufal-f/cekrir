@@ -54,7 +54,7 @@ class Settings(BaseSettings):
         "http://localhost",
         "https://localhost",
     ]
-    tracking_provider: Literal["demo", "http"] = "demo"
+    tracking_provider: Literal["binderbyte", "demo", "http"] = "binderbyte"
     tracking_api_url: HttpUrl | None = None
     tracking_api_key: SecretStr | None = None
     ingest_api_key: SecretStr | None = None
