@@ -32,6 +32,22 @@ const emit = defineEmits<{ open: [id: string]; back: [] }>()
 const router = useRouter()
 const items = shallowRef<Shipment[]>([])
 const selected = ref<Shipment | null>(null)
+const showAllHistory = ref(false)
+const orderedHistory = computed(() =>
+  [...(selected.value?.history ?? [])].sort((left, right) => {
+    const leftTime = Date.parse(left.occurred_at)
+    const rightTime = Date.parse(right.occurred_at)
+    if (!Number.isFinite(leftTime)) return Number.isFinite(rightTime) ? 1 : 0
+    if (!Number.isFinite(rightTime)) return -1
+    return rightTime - leftTime
+  }),
+)
+const visibleHistory = computed(() =>
+  showAllHistory.value
+    ? orderedHistory.value
+    : orderedHistory.value.slice(0, 3),
+)
+const cctvImageNumber = ref(1)
 const loading = ref(false)
 const historyLoading = ref(false)
 const historyError = ref('')
@@ -111,6 +127,10 @@ function shipmentErrorMessage(cause: unknown) {
     : errorMessage(cause)
 }
 
+function randomCctvImageNumber() {
+  return Math.floor(Math.random() * 5) + 1
+}
+
 function deliveryCard(item: Shipment) {
   return {
     id: item.id,
@@ -143,7 +163,10 @@ async function load(fresh = false) {
         controller.signal,
         fresh,
       )
-      if (current === version) selected.value = result
+      if (current === version) {
+        selected.value = result
+        cctvImageNumber.value = randomCctvImageNumber()
+      }
     } else {
       reportingDay.value = new Date()
       const result = await props.services.shipments.list(0, controller.signal)
@@ -206,6 +229,7 @@ async function refreshTracking() {
     const result = await props.services.shipments.refresh(selected.value.id)
     if (current === version) {
       selected.value = result
+      cctvImageNumber.value = randomCctvImageNumber()
       trackingUpdated.value = true
     }
   } catch (cause) {
@@ -222,6 +246,7 @@ watch(
   () => [props.id, props.revision],
   (value, previous) => {
     selected.value = null
+    showAllHistory.value = false
     void load(Boolean(previous && value[1] !== previous[1]))
   },
   { immediate: true },
@@ -261,7 +286,11 @@ onUnmounted(() => {
           refreshing: copy.detailsRefreshing,
         }"
       >
-        <p v-if="error" class="banner banner--error shipment-notice" role="alert">
+        <p
+          v-if="error"
+          class="banner banner--error shipment-notice"
+          role="alert"
+        >
           {{ error }}
           <button class="text-button" @click="load(true)">Coba lagi</button>
         </p>
@@ -289,6 +318,16 @@ onUnmounted(() => {
               class="shipment-detail__art"
             />
           </section>
+          <figure
+            v-if="selected.status === 'delivered'"
+            class="shipment-detail__cctv"
+          >
+            <img
+              :src="`/cctv-${cctvImageNumber}.webp`"
+              alt="Contoh cuplikan rekaman CCTV"
+              loading="lazy"
+            />
+          </figure>
           <p class="shipment-detail__summary">{{ selected.summary }}</p>
           <p v-if="selected.provider === 'demo'" class="banner">
             Pelacakan demo — contoh data, bukan hasil kurir langsung.
@@ -301,8 +340,15 @@ onUnmounted(() => {
             <p v-if="!selected.history.length" class="supporting">
               Belum ada riwayat pelacakan.
             </p>
-            <ol v-else class="shipment-timeline">
-              <li v-for="(event, index) in selected.history" :key="index">
+            <ol
+              v-else
+              id="shipment-history-list"
+              class="shipment-timeline"
+            >
+              <li
+                v-for="(event, index) in visibleHistory"
+                :key="`${event.occurred_at}:${event.description}:${index}`"
+              >
                 <span
                   class="shipment-timeline__marker"
                   aria-hidden="true"
@@ -318,6 +364,20 @@ onUnmounted(() => {
                 </div>
               </li>
             </ol>
+            <button
+              v-if="orderedHistory.length > 3"
+              class="text-button shipment-timeline__toggle"
+              type="button"
+              :aria-expanded="showAllHistory"
+              aria-controls="shipment-history-list"
+              @click="showAllHistory = !showAllHistory"
+            >
+              {{
+                showAllHistory
+                  ? 'Tampilkan lebih sedikit'
+                  : `Tampilkan semua (${orderedHistory.length})`
+              }}
+            </button>
           </section>
           <details class="shipment-detail__disclosure">
             <summary>
@@ -632,6 +692,27 @@ onUnmounted(() => {
   max-height: 150px;
   object-fit: contain;
 }
+
+.shipment-detail__cctv {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 20px;
+}
+
+.shipment-detail__cctv img {
+  display: block;
+  width: 100%;
+  max-height: 520px;
+  border: 1px solid #dfe4d9;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.shipment-detail__cctv figcaption {
+  color: #667366;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
 .shipment-detail__summary {
   margin: 0;
   color: #53675a;
@@ -647,6 +728,12 @@ onUnmounted(() => {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.shipment-timeline__toggle {
+  display: block;
+  width: fit-content;
+  margin-top: 2px;
+  margin-inline: auto;
 }
 .shipment-timeline li {
   position: relative;
@@ -694,6 +781,7 @@ onUnmounted(() => {
   border: 1px solid #e2e1d5;
   border-radius: 18px;
   background: #fffefa;
+  font-size: 0.9rem;
 }
 .shipment-detail__disclosure summary {
   display: flex;
@@ -923,7 +1011,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 680px) {
-  .shipment-detail-header,
   .shipment-detail {
     margin-inline: var(--page-inline, 16px);
   }
@@ -933,7 +1020,7 @@ onUnmounted(() => {
 
   .shipments-home {
     --shipment-actions-bottom: calc(
-      clamp(64px, 9dvh, 92px) + env(safe-area-inset-bottom, 0px)
+      clamp(32px, 5dvh, 92px) + env(safe-area-inset-bottom, 0px)
     );
   }
 

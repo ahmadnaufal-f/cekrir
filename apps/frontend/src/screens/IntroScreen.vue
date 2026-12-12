@@ -20,7 +20,10 @@ onMounted(() => {
   screen.value?.focus({ preventScroll: true })
   document.addEventListener('visibilitychange', syncVisibility)
 })
-onBeforeUnmount(() => document.removeEventListener('visibilitychange', syncVisibility))
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', syncVisibility)
+  cancelTouch()
+})
 const slides = [
   {
     title: 'Lacak paket Anda',
@@ -42,27 +45,76 @@ const slides = [
   },
 ]
 const index = ref(0)
+const isTouchHeld = ref(false)
 function onProgressEnd(stepIndex: number) {
   if (stepIndex !== index.value) return
   if (index.value === slides.length - 1) emit('finish')
   else index.value++
 }
 let touch: Touch | undefined
-function swipe(event: TouchEvent) {
+let touchStartedAt = 0
+let touchTarget: EventTarget | null = null
+let holdTimer: ReturnType<typeof setTimeout> | undefined
+function startTouch(event: TouchEvent) {
+  const target = event.target
+  if (
+    target instanceof Element &&
+    target.closest('button, a, input, textarea, select')
+  ) {
+    touch = undefined
+    return
+  }
+  touch = event.touches.length === 1 ? event.touches[0] : undefined
+  if (!touch) return
+  touchStartedAt = Date.now()
+  touchTarget = target
+  holdTimer = setTimeout(() => {
+    isTouchHeld.value = true
+  }, 250)
+}
+function endTouch(event: TouchEvent) {
   const start = touch
   touch = undefined
+  if (holdTimer) clearTimeout(holdTimer)
+  holdTimer = undefined
+  const duration = Date.now() - touchStartedAt
+  const wasHeld = isTouchHeld.value
+  isTouchHeld.value = false
   const end = event.changedTouches[0]
-  if (!start || !end || end.identifier !== start.identifier) return
-  const dx = end.clientX - start.clientX
-  if (
-    Math.abs(dx) < 40 ||
-    Math.abs(dx) <= Math.abs(end.clientY - start.clientY)
-  )
+  if (!start || !end || end.identifier !== start.identifier) {
+    touchTarget = null
     return
-  index.value = Math.max(
-    0,
-    Math.min(slides.length - 1, index.value + (dx < 0 ? 1 : -1)),
-  )
+  }
+  if (
+    touchTarget instanceof Element &&
+    touchTarget.closest('button, a, input, textarea, select')
+  ) {
+    touchTarget = null
+    return
+  }
+  touchTarget = null
+  const dx = end.clientX - start.clientX
+  const dy = end.clientY - start.clientY
+  if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) {
+    index.value = Math.max(
+      0,
+      Math.min(slides.length - 1, index.value + (dx < 0 ? 1 : -1)),
+    )
+    return
+  }
+  if (wasHeld || duration >= 250 || Math.abs(dx) >= 40 || Math.abs(dy) >= 40)
+    return
+  if (end.clientX < window.innerWidth / 2) {
+    if (index.value > 0) index.value--
+  } else if (index.value === slides.length - 1) emit('finish')
+  else index.value++
+}
+function cancelTouch() {
+  touch = undefined
+  touchTarget = null
+  if (holdTimer) clearTimeout(holdTimer)
+  holdTimer = undefined
+  isTouchHeld.value = false
 }
 </script>
 
@@ -77,6 +129,9 @@ function swipe(event: TouchEvent) {
     @keydown.left="index = Math.max(0, index - 1)"
     @keydown.right="index = Math.min(slides.length - 1, index + 1)"
     @cekrir-back="emit('finish')"
+    @touchstart.passive="startTouch"
+    @touchend.passive="endTouch"
+    @touchcancel="cancelTouch"
   >
     <div class="intro-layout">
       <header class="intro-header">
@@ -101,7 +156,10 @@ function swipe(event: TouchEvent) {
                 'intro-progress__fill--complete': stepIndex < index,
                 'intro-progress__fill--current': stepIndex === index,
               }"
-              :style="{ animationPlayState: isVisible ? 'running' : 'paused' }"
+              :style="{
+                animationPlayState:
+                  isVisible && !isTouchHeld ? 'running' : 'paused',
+              }"
               @animationend="onProgressEnd(stepIndex)"
             />
           </span>
@@ -121,15 +179,12 @@ function swipe(event: TouchEvent) {
           </button>
         </div>
       </header>
-      <div
-        class="intro-slide"
-        @touchstart.passive="
-          touch = $event.touches.length === 1 ? $event.touches[0] : undefined
-        "
-        @touchend.passive="swipe"
-        @touchcancel="touch = undefined"
-      >
-        <IntroAnimation :start="slides[index].start" :end="slides[index].end" />
+      <div class="intro-slide">
+        <IntroAnimation
+          :start="slides[index].start"
+          :end="slides[index].end"
+          :paused="!isVisible || isTouchHeld"
+        />
         <div aria-live="polite" aria-atomic="true">
           <small>Langkah {{ index + 1 }} dari {{ slides.length }}</small>
           <h1>{{ slides[index].title }}</h1>

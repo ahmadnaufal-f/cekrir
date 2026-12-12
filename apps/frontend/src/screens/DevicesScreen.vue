@@ -459,7 +459,7 @@ onUnmounted(() => {
                 <DeviceCard
                   :id="camera.id"
                   :name="camera.name"
-                  camera-icon
+                  :image="cameraArt"
                   compact
                   :description="
                     camera.configurationState === 'configured'
@@ -576,18 +576,6 @@ onUnmounted(() => {
           :device-key="deviceKey"
         />
       </section>
-      <details v-if="services" class="device-help">
-        <summary>Informasi perangkat</summary>
-        <p v-if="services.mode === 'mock'">
-          Perangkat dan pengaturannya disimulasikan.
-        </p>
-        <p>{{ copy.setupStatusNote }}</p>
-        <p>
-          {{
-            category === 'esp32' ? esp32Description : copy.camerasDescription
-          }}
-        </p>
-      </details>
       <DeviceRegistrationDialog
         v-if="
           services &&
@@ -741,6 +729,7 @@ onUnmounted(() => {
   gap: 8px;
   text-align: center;
   text-decoration: none;
+  border-radius: 50vh;
 }
 .device-panel__actions {
   display: grid;
@@ -785,7 +774,7 @@ onUnmounted(() => {
   position: fixed;
   z-index: 4;
   right: max(24px, calc((100vw - 520px) / 2));
-  bottom: 88px;
+  bottom: calc(clamp(32px, 5dvh, 92px) + env(safe-area-inset-bottom, 0px));
   display: grid;
   width: 60px;
   height: 60px;

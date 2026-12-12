@@ -208,13 +208,11 @@ export function useInstallationOrder(
   function simulatePayment() {
     const pending = order.value
     if (mode !== 'mock' || pending?.status !== 'pending') return
-    return run('status', async (api) => {
-      const result = await api.demoPayment?.confirm(pending.id, signal)
-      if (!signal.aborted && result) order.value = result
-    })
+    // Switch the mock UI to success immediately; the animation should not wait
+    // for the demo confirmation service.
+    order.value = { ...pending, status: 'paid' }
+    void service?.demoPayment?.confirm(pending.id, signal).catch(() => {})
   }
-
-  void refreshOrder()
 
   return {
     address,

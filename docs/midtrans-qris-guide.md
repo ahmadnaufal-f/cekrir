@@ -35,14 +35,14 @@ The request examples are in `09 Backend Midtrans`. Before creating a payment, se
 
 All paths below are relative to the Cekrir backend base URL. Send a Cekrir bearer token with each request.
 
-| Action | Request | Result |
-| --- | --- | --- |
-| Create QRIS transaction | `POST /api/v1/midtrans/transactions` | Creates a local payment and requests a QRIS charge from Midtrans. |
-| List transactions | `GET /api/v1/midtrans/transactions` | Returns up to 100 locally recorded transactions for the current user and environment, including non-active ones. |
-| Refresh status | `GET /api/v1/midtrans/transactions/{order_id}` | Asks Midtrans for the current status and updates the local payment. |
-| Get bordered QR | `GET /api/v1/midtrans/transactions/{order_id}/qr/bordered` | Returns a PNG with the Midtrans border when available; falls back to the standard QR image if the bordered image is unavailable. |
-| Get standard QR | `GET /api/v1/midtrans/transactions/{order_id}/qr/standard` | Returns the standard PNG without the branded border. |
-| Cancel | `POST /api/v1/midtrans/transactions/{order_id}/cancel` | Cancels through Midtrans. In sandbox, a confirmed cancellation also simulates local settlement, as described below. |
+| Action                  | Request                                                    | Result                                                                                                                           |
+| ----------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Create QRIS transaction | `POST /api/v1/midtrans/transactions`                       | Creates a local payment and requests a QRIS charge from Midtrans.                                                                |
+| List transactions       | `GET /api/v1/midtrans/transactions`                        | Returns up to 100 locally recorded transactions for the current user and environment, including non-active ones.                 |
+| Refresh status          | `GET /api/v1/midtrans/transactions/{order_id}`             | Asks Midtrans for the current status and updates the local payment.                                                              |
+| Get bordered QR         | `GET /api/v1/midtrans/transactions/{order_id}/qr/bordered` | Returns a PNG with the Midtrans border when available; falls back to the standard QR image if the bordered image is unavailable. |
+| Get standard QR         | `GET /api/v1/midtrans/transactions/{order_id}/qr/standard` | Returns the standard PNG without the branded border.                                                                             |
+| Cancel                  | `POST /api/v1/midtrans/transactions/{order_id}/cancel`     | Cancels through Midtrans. In sandbox, a confirmed cancellation also simulates local settlement, as described below.              |
 
 The list uses locally stored statuses; it does not refresh every order from Midtrans. The Bruno list request prints pending orders and orders still `creating` separately in the Bruno Console. Use the individual status request for a fresh provider status.
 

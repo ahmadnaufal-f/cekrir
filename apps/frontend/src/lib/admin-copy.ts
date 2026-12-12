@@ -104,7 +104,7 @@ export const adminCopy = {
       'Kamera pengiriman dihapus. Pilih kamera lain untuk pengiriman.',
     cameraRemoveFailed: 'Kamera belum dapat dihapus. Coba lagi.',
     selectCamera: 'Jadikan kamera pengiriman',
-    linkTuyaCamera: 'Tautkan perangkat Tuya',
+    linkTuyaCamera: 'Tautkan perangkat',
     selectingCamera: 'Memperbarui pilihan…',
     selectionFailed:
       'Pilihan kamera belum dapat dikonfirmasi. Muat ulang daftar dan coba lagi.',
