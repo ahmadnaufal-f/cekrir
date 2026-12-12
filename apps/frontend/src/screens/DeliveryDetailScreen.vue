@@ -34,6 +34,14 @@ const detailErrorMessage = computed(() =>
   detailError.value ? deliveryRequestError(detailError.value, 'detail') : '',
 )
 const tracking = computed(() => detail.value?.tracking ?? null)
+const cctvImageNumber = shallowRef(1)
+const showCctvCapture = computed(() => {
+  const status =
+    `${tracking.value?.statusCode ?? ''} ${tracking.value?.statusLabel ?? ''}`
+      .toLowerCase()
+      .replace(/[_-]+/g, ' ')
+  return /\b(arrived|finished|received|delivered)\b/.test(status)
+})
 const trackingFields = computed<{ label: string; value: string }[]>(() => {
   const value = tracking.value
   if (!value) return []
@@ -92,6 +100,7 @@ async function loadDetail(): Promise<void> {
     }
 
     detail.value = result
+    cctvImageNumber.value = Math.floor(Math.random() * 5) + 1
   } catch (cause) {
     if (scope !== scopeVersion || request !== requestVersion) return
     const status = deliveryRequestStatus(cause)
@@ -206,6 +215,18 @@ onUnmounted(() => {
         :refresh-key="photoKey"
         @session-expired="emit('sessionExpired')"
       />
+
+      <figure v-if="showCctvCapture" class="delivery-cctv">
+        <img
+          :src="`/cctv-${cctvImageNumber}.webp`"
+          alt="Contoh cuplikan rekaman CCTV"
+          loading="lazy"
+        />
+        <figcaption>
+          Contoh rekaman CCTV prarekaman. Pengambilan CCTV otomatis sedang
+          disempurnakan.
+        </figcaption>
+      </figure>
 
       <section
         class="panel delivery-detail__panel"
@@ -338,6 +359,27 @@ onUnmounted(() => {
 
 .delivery-detail__panel {
   padding: 0 24px;
+}
+
+.delivery-cctv {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.delivery-cctv img {
+  display: block;
+  width: 100%;
+  max-height: 520px;
+  border: 1px solid #dfe4d9;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.delivery-cctv figcaption {
+  color: #667366;
+  font-size: 0.8125rem;
+  line-height: 1.5;
 }
 
 .delivery-facts,

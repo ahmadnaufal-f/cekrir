@@ -4,7 +4,7 @@ import { DotLottie } from '@lottiefiles/dotlottie-web'
 import wasmUrl from '@lottiefiles/dotlottie-web/dotlottie-player.wasm?url'
 import introUrl from '../assets/delivery-intro.lottie?url'
 
-const props = defineProps<{ start: number; end: number }>()
+const props = defineProps<{ start: number; end: number; paused?: boolean }>()
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
 let player: DotLottie | undefined
@@ -13,8 +13,13 @@ function playSlide() {
   if (!player?.isLoaded) return
   player.setSegment(props.start, props.end)
   player.setFrame(motion.matches ? props.end : props.start)
-  if (motion.matches) player.pause()
+  if (motion.matches || props.paused) player.pause()
   else player.play()
+}
+
+function syncPlayback() {
+  if (props.paused || motion.matches) player?.pause()
+  else player?.play()
 }
 
 onMounted(() => {
@@ -25,6 +30,7 @@ onMounted(() => {
   motion.addEventListener('change', playSlide)
 })
 watch(() => props.start, playSlide)
+watch(() => props.paused, syncPlayback)
 onBeforeUnmount(() => {
   motion.removeEventListener('change', playSlide)
   player?.destroy()
